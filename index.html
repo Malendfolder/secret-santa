@@ -61,6 +61,8 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.12);font-size:.9rem;animation:pop .4s ease}
 @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+.divider{border:0;border-top:1px solid rgba(255,255,255,.15);margin:18px 0}
+.adminlink{margin-top:4px;background:transparent;border:0;box-shadow:none;color:var(--gold);opacity:.8;font-size:.9rem;padding:8px}
 
 /* GIFT */
 .gift{font-size:1.5rem;font-weight:800;color:var(--gold);text-align:center;padding:18px;border-radius:16px;
@@ -122,8 +124,9 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     <textarea id="pAvoid" maxlength="300" placeholder="Духи, гаджеты, ..."></textarea>
     <button id="saveBtn" class="ghost">💾 Сохранить пожелания</button>
     <div class="msg" id="profMsg"></div>
-    <hr style="border:0;border-top:1px solid rgba(255,255,255,.15);margin:18px 0">
+    <hr class="divider">
     <button id="revealBtn">🎁 Кому я дарю?</button>
+    <p class="hint" id="revealHint"></p>
     <div class="msg" id="revealMsg"></div>
     <div id="result" class="hidden"></div>
     <button id="logoutBtn" class="ghost">Выйти из профиля</button>
@@ -133,14 +136,7 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
   <section class="card">
     <h2>👥 Участники <span id="chipsCount"></span></h2>
     <div class="chips" id="list"></div>
-  </section>
-
-  <!-- ЖЕРЕБЬЁВКА -->
-  <section class="card">
-    <h2>🎲 Жеребьёвка</h2>
-    <button id="drawBtn" class="red">🎲 Провести жеребьёвку</button>
     <p class="hint" id="drawHint"></p>
-    <div class="msg" id="drawMsg"></div>
   </section>
 
   <!-- ИГРА -->
@@ -152,6 +148,33 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     </div>
     <canvas id="game" width="640" height="220"></canvas>
     <p class="hint">Пробел, стрелка вверх или тап по полю: прыжок. Перепрыгивай ёлки, подарки и снеговиков.</p>
+  </section>
+
+  <!-- АДМИНКА -->
+  <div style="text-align:center">
+    <button class="adminlink" id="toggleAdmin">👑 Вход для организатора</button>
+  </div>
+
+  <section class="card hidden" id="adminCard">
+    <h2>👑 Панель организатора</h2>
+
+    <div id="adminLogin">
+      <p class="hint" id="adminLoginHint"></p>
+      <label>Пароль организатора</label>
+      <input id="adminPass" type="password" placeholder="Пароль">
+      <button id="adminLoginBtn">Войти</button>
+      <div class="msg" id="adminMsg"></div>
+    </div>
+
+    <div id="adminPanel" class="hidden">
+      <p class="hint" id="adminStat"></p>
+      <button id="adminDraw" class="red">🎲 Провести жеребьёвку</button>
+      <p class="hint">После жеребьёвки получатели назначены, но участники их ещё не видят.</p>
+      <button id="adminOpen">🎁 Открыть подарки всем</button>
+      <button id="adminClose" class="ghost">🙈 Скрыть подарки обратно</button>
+      <div class="msg" id="adminPanelMsg"></div>
+      <button id="adminLogout" class="ghost">Выйти из панели</button>
+    </div>
   </section>
 
 </div>
@@ -196,10 +219,14 @@ function derange(arr) {
 // ====== Состояние ======
 let me = JSON.parse(localStorage.getItem('santa_me') || 'null'); // {id, name, pinHash}
 let drawn = false;
+let revealOpen = false;
+let adminHash = null;
 let participants = {};
 let profileFilled = false;
 
 db.ref('meta/drawn').on('value', s => { drawn = !!s.val(); renderAll(); });
+db.ref('meta/revealOpen').on('value', s => { revealOpen = !!s.val(); renderAll(); });
+db.ref('meta/adminHash').on('value', s => { adminHash = s.val() || null; renderAll(); });
 db.ref('participants').on('value', s => {
   participants = s.val() || {};
   if (me && !profileFilled && participants[me.id]) fillProfile();
@@ -214,35 +241,62 @@ function fillProfile() {
   profileFilled = true;
 }
 
+function isAdmin() {
+  return !!adminHash && localStorage.getItem('santa_admin') === adminHash;
+}
+
 function renderAll() {
   const list = Object.values(participants);
   const n = list.length;
 
+  // Статистика
   $('stCount').textContent = n;
-  $('stStatus').textContent = drawn ? 'Готово' : 'Набор';
+  $('stStatus').textContent = drawn ? (revealOpen ? 'Открыто' : 'Готово') : 'Набор';
   $('chipsCount').textContent = `(${n})`;
   $('list').innerHTML = n
     ? list.map(p => `<span class="chip">🎅 ${esc(p.name)}</span>`).join('')
     : '<span class="chip">Пока никого, будь первым!</span>';
 
+  // Экраны
   $('loginCard').classList.toggle('hidden', !!me);
   $('profileCard').classList.toggle('hidden', !me);
   $('hiName').textContent = me ? me.name : '';
 
+  // Регистрация и пожелания закрываются после жеребьёвки
   $('joinBtn').disabled = drawn;
   $('saveBtn').disabled = drawn;
-  $('revealBtn').disabled = !drawn;
 
-  $('drawBtn').disabled = drawn || n < 3;
-  $('drawBtn').textContent = drawn
-    ? '✅ Жеребьёвка проведена'
-    : (n < 3 ? `🎲 Нужно минимум 3 участника (${n}/3)` : '🎲 Провести жеребьёвку');
+  // Кнопка «Кому я дарю»: только после жеребьёвки и открытия организатором
+  const canReveal = drawn && revealOpen;
+  $('revealBtn').disabled = !canReveal;
+  $('revealHint').textContent = canReveal
+    ? ''
+    : (drawn ? 'Организатор ещё не открыл подарки 🎄' : 'Жеребьёвка ещё не проведена 🎄');
+
   $('drawHint').textContent = drawn
-    ? 'Регистрация закрыта. Нажми «Кому я дарю?» в профиле 🎁'
-    : 'Проводи, когда все зарегистрировались. После этого регистрация закроется.';
+    ? 'Жеребьёвка проведена. Регистрация закрыта.'
+    : (n < 3 ? `Жеребьёвка откроется, когда будет минимум 3 участника (сейчас ${n}/3).`
+             : 'Все готовы? Организатор может провести жеребьёвку.');
+
+  // Админка
+  $('adminLoginHint').textContent = adminHash
+    ? 'Введи пароль организатора.'
+    : 'Пароль организатора ещё не задан. Введи новый пароль и нажми «Создать пароль». Задай его первым, до того как появятся участники.';
+  $('adminLoginBtn').textContent = adminHash ? 'Войти' : 'Создать пароль';
+
+  const admin = isAdmin();
+  $('adminLogin').classList.toggle('hidden', admin);
+  $('adminPanel').classList.toggle('hidden', !admin);
+  if (admin) {
+    $('adminStat').textContent =
+      `Участников: ${n} · жеребьёвка: ${drawn ? 'проведена' : 'не проведена'} · подарки: ${revealOpen ? 'открыты' : 'скрыты'}`;
+    $('adminDraw').disabled = drawn || n < 3;
+    $('adminOpen').disabled = !drawn || revealOpen;
+    $('adminClose').disabled = !revealOpen;
+  }
 }
 
-// ====== Регистрация / вход ======
+// ====== Регистрация / вход участника ======
 $('joinBtn').onclick = async () => {
   const msg = $('joinMsg');
   const name = $('name').value.trim();
@@ -300,7 +354,7 @@ $('saveBtn').onclick = async () => {
   }
 };
 
-// ====== Выход ======
+// ====== Выход из профиля ======
 function logout() {
   me = null;
   profileFilled = false;
@@ -311,35 +365,12 @@ function logout() {
 }
 $('logoutBtn').onclick = logout;
 
-// ====== Жеребьёвка ======
-$('drawBtn').onclick = async () => {
-  const msg = $('drawMsg');
-  const pSnap = await db.ref('participants').get();
-  const ids = Object.keys(pSnap.val() || {});
-  if (ids.length < 3) return show(msg, 'Нужно минимум 3 участника');
-  if (!confirm('Провести жеребьёвку? После этого регистрация закроется, отменить будет нельзя.')) return;
-
-  try {
-    const tx = await db.ref('meta/drawn').transaction(cur => cur ? undefined : true);
-    if (!tx.committed) return show(msg, 'Жеребьёвка уже проведена');
-
-    const freshIds = Object.keys((await db.ref('participants').get()).val() || {});
-    const receivers = derange(freshIds);
-    const updates = {};
-    freshIds.forEach((giver, i) => updates[giver] = receivers[i]);
-    await db.ref('assignments').update(updates);
-    show(msg, 'Жеребьёвка готова! Все могут узнать своего получателя 🎁', true);
-  } catch (e) {
-    show(msg, 'Ошибка при записи: ' + e.message);
-  }
-};
-
 // ====== Кому я дарю ======
 $('revealBtn').onclick = async () => {
   const msg = $('revealMsg');
   clearMsg(msg);
   if (!me) return;
-  if (!drawn) return show(msg, 'Жеребьёвка ещё не проведена, жди 🎄');
+  if (!drawn || !revealOpen) return show(msg, 'Подарки ещё не открыты, жди 🎄');
 
   try {
     const p = await db.ref('participants/' + me.id).get();
@@ -354,7 +385,7 @@ $('revealBtn').onclick = async () => {
     if (!r) return show(msg, 'Получатель не найден, напиши организатору');
 
     $('result').innerHTML = `
-      <div class="gift">🎁 Ты дарии: ${esc(r.name)}</div>
+      <div class="gift">🎁 Ты даришь: ${esc(r.name)}</div>
       <div class="wishes">
         <p><b>✨ Пожелания:</b> ${esc(r.wish || 'не указаны, удиви! 😉')}</p>
         <p><b>🚫 Категорически НЕ дарить:</b> ${esc(r.avoid || 'ничего нет 👍')}</p>
@@ -366,10 +397,98 @@ $('revealBtn').onclick = async () => {
   }
 };
 
-// ====== Обратный отсчёт и статистика ======
+// ====== Вход организатора ======
+$('toggleAdmin').onclick = () => $('adminCard').classList.toggle('hidden');
+
+$('adminLoginBtn').onclick = async () => {
+  const msg = $('adminMsg');
+  clearMsg(msg);
+  const pass = $('adminPass').value;
+  if (pass.length < 4) return show(msg, 'Пароль минимум 4 символа');
+
+  try {
+    const h = await sha256('admin|' + pass);
+
+    if (!adminHash) {
+      // Первый запуск: создаём пароль, только если его ещё нет
+      const tx = await db.ref('meta/adminHash').transaction(cur => cur ? undefined : h);
+      if (!tx.committed) return show(msg, 'Пароль уже задан, введи его');
+      localStorage.setItem('santa_admin', h);
+      $('adminPass').value = '';
+      show(msg, 'Пароль создан. Запомни его!', true);
+      return renderAll();
+    }
+
+    if (h !== adminHash) return show(msg, 'Неверный пароль');
+    localStorage.setItem('santa_admin', h);
+    $('adminPass').value = '';
+    clearMsg(msg);
+    renderAll();
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+$('adminLogout').onclick = () => {
+  localStorage.removeItem('santa_admin');
+  renderAll();
+};
+
+// ====== Действия организатора ======
+$('adminDraw').onclick = async () => {
+  const msg = $('adminPanelMsg');
+  clearMsg(msg);
+  if (!isAdmin()) return;
+
+  const pSnap = await db.ref('participants').get();
+  const ids = Object.keys(pSnap.val() || {});
+  if (ids.length < 3) return show(msg, 'Нужно минимум 3 участника');
+  if (!confirm('Провести жеребьёвку? После этого регистрация закроется, отменить будет нельзя.')) return;
+
+  try {
+    // Атомарно: жеребьёвку можно провести только один раз
+    const tx = await db.ref('meta/drawn').transaction(cur => cur ? undefined : true);
+    if (!tx.committed) return show(msg, 'Жеребьёвка уже проведена');
+
+    const freshIds = Object.keys((await db.ref('participants').get()).val() || {});
+    const receivers = derange(freshIds);
+    const updates = {};
+    freshIds.forEach((giver, i) => updates[giver] = receivers[i]);
+    await db.ref('assignments').update(updates);
+    show(msg, 'Жеребьёвка готова! Подарки пока скрыты, открой их, когда будешь готов 🎁', true);
+  } catch (e) {
+    show(msg, 'Ошибка при записи: ' + e.message);
+  }
+};
+
+$('adminOpen').onclick = async () => {
+  const msg = $('adminPanelMsg');
+  clearMsg(msg);
+  if (!isAdmin()) return;
+  try {
+    await db.ref('meta/revealOpen').set(true);
+    show(msg, 'Подарки открыты для всех 🎉', true);
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+$('adminClose').onclick = async () => {
+  const msg = $('adminPanelMsg');
+  clearMsg(msg);
+  if (!isAdmin()) return;
+  try {
+    await db.ref('meta/revealOpen').set(false);
+    show(msg, 'Подарки снова скрыты', true);
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+// ====== Обратный отсчёт ======
 const NY = new Date(2027, 0, 1, 0, 0, 0);
 function tickCountdown() {
-  let diff = NY - new Date();
+  const diff = NY - new Date();
   if (diff <= 0) {
     ['cdD','cdH','cdM','cdS'].forEach(id => $(id).textContent = '0');
     $('stDays').textContent = '🎉';
@@ -388,7 +507,7 @@ function tickCountdown() {
 setInterval(tickCountdown, 1000);
 tickCountdown();
 
-// ====== Подстановка имени при входе ======
+// ====== Подстановка имени ======
 $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
 
 // ====== Снежинки ======
@@ -480,7 +599,6 @@ $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
   function draw() {
     ctx.clearRect(0, 0, W, H);
 
-    // звёзды
     ctx.fillStyle = '#fff';
     g.stars.forEach(st => {
       if (g.on) st.x -= st.s;
@@ -492,14 +610,12 @@ $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
     });
     ctx.globalAlpha = 1;
 
-    // снег на полу
     ctx.fillStyle = '#eaf6ff';
     ctx.fillRect(0, FLOOR, W, H - FLOOR);
     ctx.fillStyle = '#b9d2ea';
     const off = (g.tick * g.speed) % 40;
     for (let x = -off; x < W; x += 40) ctx.fillRect(x, FLOOR + 12, 18, 3);
 
-    // падающий снег
     ctx.fillStyle = 'rgba(255,255,255,.8)';
     g.flakes.forEach(f => {
       f.y += f.v;
@@ -509,19 +625,16 @@ $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
       ctx.fill();
     });
 
-    // препятствия
     ctx.font = `34px ${EMOJI_FONT}`;
     ctx.textBaseline = 'alphabetic';
     g.obs.forEach(o => ctx.fillText(o.t, o.x, FLOOR));
 
-    // Санта
     ctx.font = `36px ${EMOJI_FONT}`;
     ctx.fillText('🎅', SANTA_X, FLOOR - g.jy);
 
-    // надписи
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffd76a';
-    ctx.font = `bold 20px Nunito, system-ui, sans-serif`;
+    ctx.font = 'bold 20px Nunito, system-ui, sans-serif';
     if (!g.on && !g.over) {
       ctx.fillText('Нажми пробел или тапни, чтобы начать', W / 2, 60);
     } else if (g.over) {
