@@ -594,16 +594,18 @@ $('fsBtn').onclick = () => {
   const cv = $('game');
   const ctx = cv.getContext('2d');
   const W = 800, H = 400, GROUND = 330, SX = 110;
-  // Высота Санты стоя и присев
-  const STAND_H = 68, DUCK_H = 38;
+  const S = 1.5;                       // масштаб Санты
+  const STAND_H = 102;                 // высота стоя (68 * 1.5)
+  const DUCK_H = 72;                   // высота присев (48 * 1.5)
+  const HANG_BOTTOM = GROUND - 86;     // нижний край висящих препятствий (между стоя и присев)
 
   let g;
-  let duck = false;        // зажата кнопка/стрелка «вниз»
+  let duck = false;
 
   function fresh() {
     return {
-      st: 'idle',            // idle | play | over
-      y: 0, vy: 0,           // высота прыжка
+      st: 'idle',
+      y: 0, vy: 0,
       obs: [],
       dist: 0, speed: 6,
       spawnT: 60, tick: 0,
@@ -648,17 +650,15 @@ $('fsBtn').onclick = () => {
     }
   }
 
-  // Препятствия:
-  // tree / gift — прыгаем через них (низкие)
-  // icicle / branch — высокие, под ними нужно присесть
+  // tree / gift — прыгаем, icicle / branch — висят, пригибаемся
   const TYPES = ['tree', 'gift', 'icicle', 'branch'];
 
   function spawnObstacle() {
     const t = TYPES[Math.floor(Math.random() * TYPES.length)];
-    if (t === 'tree') return { x: W + 20, type: t, w: 40, h: 74 };
-    if (t === 'gift') return { x: W + 20, type: t, w: 46, h: 44 };
-    if (t === 'icicle') return { x: W + 20, type: t, w: 60, top: 40, bottom: 0 }; // висит сверху
-    return { x: W + 20, type: t, w: 80, top: 32, bottom: 0 }; // ветка сверху
+    if (t === 'tree') return { x: W + 20, type: t, w: 40, h: 84 };
+    if (t === 'gift') return { x: W + 20, type: t, w: 46, h: 52 };
+    if (t === 'icicle') return { x: W + 20, type: t, w: 60 };
+    return { x: W + 20, type: t, w: 80 };
   }
 
   function update() {
@@ -683,7 +683,7 @@ $('fsBtn').onclick = () => {
 
     // Хитбокс Санты: стоя или присев
     const h = isDucking() ? DUCK_H : STAND_H;
-    const bx1 = SX + 8, bx2 = SX + 42;
+    const bx1 = SX + 10, bx2 = SX + 58;
     const bBot = GROUND - g.y, bTop = bBot - h;
 
     for (const o of g.obs) {
@@ -693,9 +693,9 @@ $('fsBtn').onclick = () => {
         oTop = GROUND - o.h;
         oBot = GROUND;
       } else {
-        // сверху висящие препятствия: от верхнего края до нижнего
-        oTop = GROUND - 150;
-        oBot = GROUND - 150 + o.top + 30;
+        // висящие препятствия: нижний край на HANG_BOTTOM
+        oTop = HANG_BOTTOM - 50;
+        oBot = HANG_BOTTOM;
       }
       if (bx2 > ox1 && bx1 < ox2 && bBot > oTop && bTop < oBot) {
         gameOver();
@@ -784,11 +784,11 @@ $('fsBtn').onclick = () => {
     ctx.fillRect(x, top + h / 2 - 4, w, 8);
   }
 
-  // Сосулька / ветка висят сверху: нужно пригнуться
+  // Сосулька / ветка висят над землёй, их нижний край на HANG_BOTTOM
   function drawHanging(o) {
     const x = o.x, w = o.w;
-    const hangY = GROUND - 150;
     if (o.type === 'icicle') {
+      const hangY = HANG_BOTTOM - 36;
       ctx.fillStyle = '#cfeaff';
       ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
       ctx.beginPath();
@@ -800,7 +800,7 @@ $('fsBtn').onclick = () => {
       ctx.closePath();
       ctx.fill(); ctx.stroke();
     } else {
-      // ветка с хвоей
+      const hangY = HANG_BOTTOM - 21;
       ctx.strokeStyle = '#7a4a22'; ctx.lineWidth = 8; ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(x, hangY); ctx.lineTo(x + w, hangY + 6);
@@ -819,21 +819,24 @@ $('fsBtn').onclick = () => {
 
   function drawSanta() {
     const duckNow = isDucking();
-    const bot = GROUND - g.y;
-    const x = SX;
     const onGround = g.y === 0 && g.st === 'play';
     const legs = onGround && !duckNow ? Math.sin(g.tick * .5) * 3 : 0;
 
+    // Тень на земле (в мировых координатах)
     const k = Math.max(.4, 1 - g.y / 200);
     ctx.fillStyle = 'rgba(10,20,50,.35)';
     ctx.beginPath();
-    ctx.ellipse(x + 24, GROUND + 4, 22 * k, 4 * k, 0, 0, Math.PI * 2);
+    ctx.ellipse(SX + 36, GROUND + 4, 30 * k, 5 * k, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Дальше рисуем Санту в локальных координатах: ноги на (0,0), масштаб S
+    ctx.save();
+    ctx.translate(SX, GROUND - g.y);
+    ctx.scale(S, S);
+    const x = 0, bot = 0;
     ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
 
     if (duckNow) {
-      // Санта присел: сжатый кафтан, низкая голова
       ctx.fillStyle = '#e53e3e';
       ctx.fillRect(x + 4, bot - 26, 42, 26);
       ctx.strokeRect(x + 4, bot - 26, 42, 26);
@@ -850,6 +853,7 @@ $('fsBtn').onclick = () => {
       ctx.fillStyle = '#1a0b0b';
       ctx.fillRect(x + 8 + legs, bot - 4, 10, 4);
       ctx.fillRect(x + 32 - legs, bot - 4, 10, 4);
+      ctx.restore();
       return;
     }
 
@@ -886,6 +890,7 @@ $('fsBtn').onclick = () => {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x + 12, bot - 55, 26, 5);
     ctx.beginPath(); ctx.arc(x + 32, bot - 68, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   function drawHUD() {
@@ -967,7 +972,6 @@ $('fsBtn').onclick = () => {
   }
   loop();
 
-  // Клавиатура: пробел/стрелка вверх — прыжок, стрелка вниз — присесть
   window.addEventListener('keydown', e => {
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -983,14 +987,12 @@ $('fsBtn').onclick = () => {
     if (e.code === 'ArrowDown') duck = false;
   });
 
-  // Канвас: тап = прыжок
   cv.addEventListener('pointerdown', e => {
     e.preventDefault();
     if (document.activeElement) document.activeElement.blur();
     jump();
   });
 
-  // Кнопки на телефоне
   const jumpBtn = $('jumpBtn'), duckBtn = $('duckBtn');
   jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
   const duckOn = e => { e.preventDefault(); duck = true; };
