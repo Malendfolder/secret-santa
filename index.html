@@ -57,12 +57,14 @@ button.red{background:linear-gradient(135deg,#ff6b6b,#e53e3e);color:#fff}
 button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,255,255,.3);box-shadow:none}
 .msg{margin-top:12px;font-weight:600;min-height:1.4em}
 .ok{color:var(--green)}.err{color:var(--red)}
-.hint{font-size:.85rem;opacity:.75;margin:8px 0 0}
+.hint{font-size:.85rem;opacity:.75;margin:8px 0 0;line-height:1.45}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.12);font-size:.9rem;animation:pop .4s ease}
 @keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
 .divider{border:0;border-top:1px solid rgba(255,255,255,.15);margin:18px 0}
 .adminlink{margin-top:4px;background:transparent;border:0;box-shadow:none;color:var(--gold);opacity:.8;font-size:.9rem;padding:8px}
+.pinbox{background:rgba(255,215,106,.08);border:1px dashed rgba(255,215,106,.5);border-radius:14px;padding:12px 14px;margin-top:12px}
+.pinbox b{color:var(--gold)}
 
 /* GIFT */
 .gift{font-size:1.5rem;font-weight:800;color:var(--gold);text-align:center;padding:18px;border-radius:16px;
@@ -74,8 +76,8 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
 /* GAME */
 .grow{display:flex;justify-content:space-between;margin-bottom:10px;font-weight:700}
 .grow b{color:var(--gold);font-size:1.2rem}
-#game{width:100%;display:block;border-radius:16px;background:linear-gradient(#0f2a55,#1d4585);
-  border:1px solid rgba(255,215,106,.3);touch-action:none;cursor:pointer}
+#game{width:100%;display:block;border-radius:16px;border:2px solid var(--gold);touch-action:none;cursor:pointer;
+  box-shadow:0 0 0 4px rgba(255,215,106,.12)}
 </style>
 </head>
 <body>
@@ -104,14 +106,18 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     <h2>✨ Регистрация и вход</h2>
     <label>Твоё имя (его увидят остальные)</label>
     <input id="name" maxlength="30" placeholder="Например: Мама">
-    <label>Секретный код (4 цифры)</label>
-    <input id="pin" inputmode="numeric" maxlength="4" placeholder="• • • •">
+    <label>Придумай код для повторного входа (4 цифры)</label>
+    <input id="pin" inputmode="numeric" maxlength="4" placeholder="Например: 4721">
+    <div class="pinbox">
+      <b>Зачем нужен код?</b> Он нужен, чтобы зайти снова с другого телефона или после очистки браузера.
+      Просто придумай любые 4 цифры и запиши их. Без кода чужой человек не сможет зайти под твоим именем.
+    </div>
     <label>Пожелания на подарок</label>
     <textarea id="wish" maxlength="500" placeholder="Плед, книга, кофе..."></textarea>
     <label>Категорически НЕ дарить</label>
     <textarea id="avoid" maxlength="300" placeholder="Духи, гаджеты, ..."></textarea>
     <button id="joinBtn">Присоединиться 🎅</button>
-    <p class="hint">Уже регистрировался? Введи имя и код, и войдёшь на любом устройстве.</p>
+    <p class="hint">Уже регистрировался? Введи своё имя и код, и войдёшь на любом устройстве.</p>
     <div class="msg" id="joinMsg"></div>
   </section>
 
@@ -217,7 +223,7 @@ function derange(arr) {
 }
 
 // ====== Состояние ======
-let me = JSON.parse(localStorage.getItem('santa_me') || 'null'); // {id, name, pinHash}
+let me = JSON.parse(localStorage.getItem('santa_me') || 'null');
 let drawn = false;
 let revealOpen = false;
 let adminHash = null;
@@ -249,7 +255,6 @@ function renderAll() {
   const list = Object.values(participants);
   const n = list.length;
 
-  // Статистика
   $('stCount').textContent = n;
   $('stStatus').textContent = drawn ? (revealOpen ? 'Открыто' : 'Готово') : 'Набор';
   $('chipsCount').textContent = `(${n})`;
@@ -257,16 +262,13 @@ function renderAll() {
     ? list.map(p => `<span class="chip">🎅 ${esc(p.name)}</span>`).join('')
     : '<span class="chip">Пока никого, будь первым!</span>';
 
-  // Экраны
   $('loginCard').classList.toggle('hidden', !!me);
   $('profileCard').classList.toggle('hidden', !me);
   $('hiName').textContent = me ? me.name : '';
 
-  // Регистрация и пожелания закрываются после жеребьёвки
   $('joinBtn').disabled = drawn;
   $('saveBtn').disabled = drawn;
 
-  // Кнопка «Кому я дарю»: только после жеребьёвки и открытия организатором
   const canReveal = drawn && revealOpen;
   $('revealBtn').disabled = !canReveal;
   $('revealHint').textContent = canReveal
@@ -278,7 +280,6 @@ function renderAll() {
     : (n < 3 ? `Жеребьёвка откроется, когда будет минимум 3 участника (сейчас ${n}/3).`
              : 'Все готовы? Организатор может провести жеребьёвку.');
 
-  // Админка
   $('adminLoginHint').textContent = adminHash
     ? 'Введи пароль организатора.'
     : 'Пароль организатора ещё не задан. Введи новый пароль и нажми «Создать пароль». Задай его первым, до того как появятся участники.';
@@ -410,7 +411,6 @@ $('adminLoginBtn').onclick = async () => {
     const h = await sha256('admin|' + pass);
 
     if (!adminHash) {
-      // Первый запуск: создаём пароль, только если его ещё нет
       const tx = await db.ref('meta/adminHash').transaction(cur => cur ? undefined : h);
       if (!tx.committed) return show(msg, 'Пароль уже задан, введи его');
       localStorage.setItem('santa_admin', h);
@@ -446,7 +446,6 @@ $('adminDraw').onclick = async () => {
   if (!confirm('Провести жеребьёвку? После этого регистрация закроется, отменить будет нельзя.')) return;
 
   try {
-    // Атомарно: жеребьёвку можно провести только один раз
     const tx = await db.ref('meta/drawn').transaction(cur => cur ? undefined : true);
     if (!tx.committed) return show(msg, 'Жеребьёвка уже проведена');
 
@@ -528,7 +527,7 @@ $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
 (function game() {
   const cv = $('game');
   const ctx = cv.getContext('2d');
-  const W = 640, H = 220, FLOOR = 186, SANTA_X = 60;
+  const W = 640, H = 220, FLOOR = 170, SANTA_X = 60;
   const OBS = ['🌲', '🎁', '⛄', '🎄'];
   const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
   let best = +localStorage.getItem('santa_best') || 0;
@@ -541,8 +540,8 @@ $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
       jy: 0, vy: 0,
       obs: [],
       speed: 5.5, score: 0, spawn: 70, tick: 0,
-      stars: Array.from({ length: 40 }, () => ({ x: Math.random() * W, y: Math.random() * 120, r: Math.random() * 1.4 + .3, s: Math.random() * .5 + .1 })),
-      flakes: Array.from({ length: 35 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 2 + 1, v: Math.random() * 1 + .4 }))
+      stars: Array.from({ length: 45 }, () => ({ x: Math.random() * W, y: Math.random() * 110, r: Math.random() * 1.3 + .4, s: Math.random() * .5 + .15 })),
+      flakes: Array.from({ length: 28 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.8 + 1, v: Math.random() * 1 + .5 }))
     };
   }
   newGame();
@@ -597,48 +596,84 @@ $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
   }
 
   function draw() {
-    ctx.clearRect(0, 0, W, H);
+    // Небо: тёмный градиент, на нём всё хорошо видно
+    const sky = ctx.createLinearGradient(0, 0, 0, FLOOR);
+    sky.addColorStop(0, '#0a1230');
+    sky.addColorStop(1, '#22397a');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = '#fff';
+    // Луна
+    ctx.fillStyle = '#fff6d6';
+    ctx.beginPath();
+    ctx.arc(560, 40, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#22397a';
+    ctx.beginPath();
+    ctx.arc(552, 36, 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Звёзды
+    ctx.fillStyle = '#ffffff';
     g.stars.forEach(st => {
       if (g.on) st.x -= st.s;
       if (st.x < 0) st.x = W;
-      ctx.globalAlpha = .6;
+      ctx.globalAlpha = .75;
       ctx.beginPath();
       ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
       ctx.fill();
     });
     ctx.globalAlpha = 1;
 
-    ctx.fillStyle = '#eaf6ff';
+    // Земля: светлый снег с золотой линией, контраст к тёмному небу
+    ctx.fillStyle = '#f4f9ff';
     ctx.fillRect(0, FLOOR, W, H - FLOOR);
-    ctx.fillStyle = '#b9d2ea';
+    ctx.fillStyle = '#ffd76a';
+    ctx.fillRect(0, FLOOR, W, 3);
+    ctx.fillStyle = '#9fbcdf';
     const off = (g.tick * g.speed) % 40;
-    for (let x = -off; x < W; x += 40) ctx.fillRect(x, FLOOR + 12, 18, 3);
+    for (let x = -off; x < W; x += 40) ctx.fillRect(x, FLOOR + 14, 20, 3);
 
-    ctx.fillStyle = 'rgba(255,255,255,.8)';
+    // Падающий снег
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
     g.flakes.forEach(f => {
       f.y += f.v;
-      if (f.y > H) { f.y = -5; f.x = Math.random() * W; }
+      if (f.y > FLOOR) { f.y = -5; f.x = Math.random() * W; }
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
       ctx.fill();
     });
 
+    // Тени под препятствиями: помогают понять, где объект стоит
+    ctx.fillStyle = 'rgba(10,20,50,.25)';
+    g.obs.forEach(o => {
+      ctx.beginPath();
+      ctx.ellipse(o.x + o.w / 2, FLOOR + 6, o.w / 2, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Препятствия
     ctx.font = `34px ${EMOJI_FONT}`;
     ctx.textBaseline = 'alphabetic';
     g.obs.forEach(o => ctx.fillText(o.t, o.x, FLOOR));
 
+    // Санта и его тень (тень уменьшается в прыжке)
+    const k = 1 - g.jy / 160;
+    ctx.fillStyle = 'rgba(10,20,50,.25)';
+    ctx.beginPath();
+    ctx.ellipse(SANTA_X + 18, FLOOR + 6, 16 * k, 4 * k, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.font = `36px ${EMOJI_FONT}`;
     ctx.fillText('🎅', SANTA_X, FLOOR - g.jy);
 
+    // Надписи
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffd76a';
     ctx.font = 'bold 20px Nunito, system-ui, sans-serif';
     if (!g.on && !g.over) {
+      ctx.fillStyle = '#ffd76a';
       ctx.fillText('Нажми пробел или тапни, чтобы начать', W / 2, 60);
     } else if (g.over) {
-      ctx.fillStyle = 'rgba(0,0,0,.35)';
+      ctx.fillStyle = 'rgba(5,10,25,.6)';
       ctx.fillRect(0, 0, W, FLOOR);
       ctx.fillStyle = '#ffd76a';
       ctx.fillText('Игра окончена! Пробел, чтобы снова', W / 2, 80);
