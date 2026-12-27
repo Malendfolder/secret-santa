@@ -1,28 +1,989 @@
-{
-  "rules": {
-    "participants": {
-      ".read": true,
-      "$id": {
-        ".write": "!root.child('meta/drawn').exists() && (!data.exists() || data.child('pinHash').val() === newData.child('pinHash').val())"
-      }
-    },
-    "meta": {
-      ".read": true,
-      "adminHash": { ".write": "!data.exists()" },
-      "drawn": { ".write": "!data.exists()" },
-      "revealOpen": { ".write": "root.child('meta/drawn').val() === true" }
-    },
-    "assignments": {
-      "$giver": {
-        ".read": true,
-        ".write": "!data.exists() && root.child('meta/drawn').val() === true"
-      }
-    },
-    "scores": {
-      ".read": true,
-      "$id": {
-        ".write": "root.child('participants/' + $id + '/pinHash').val() === newData.child('pinHash').val() && newData.child('best').isNumber() && (!data.exists() || newData.child('best').val() >= data.child('best').val())"
-      }
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тайный Санта 2027 🎄</title>
+<link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#ffd76a;--text:#f5f7ff;--green:#8ff0b8;--red:#ff9b9b}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{min-height:100vh;font-family:Nunito,system-ui,sans-serif;color:var(--text);overflow-x:hidden;
+  background:radial-gradient(ellipse at 15% 0%,#2a5aa0 0%,transparent 50%),
+             radial-gradient(ellipse at 90% 15%,#8a1f2e 0%,transparent 40%),
+             linear-gradient(180deg,#0b1d3a,#050c1a)}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:0}
+.flake{position:absolute;top:-20px;color:#fff;opacity:.85;animation:fall linear infinite;user-select:none}
+@keyframes fall{to{transform:translateY(110vh) translateX(40px) rotate(360deg)}}
+.wrap{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:28px 16px 70px}
+.hidden{display:none!important}
+
+.hero{text-align:center;margin-bottom:26px}
+.tree{font-size:56px;animation:bob 2.4s ease-in-out infinite;display:inline-block}
+@keyframes bob{50%{transform:translateY(-6px) rotate(-3deg)}}
+h1{font-family:'Mountains of Christmas',cursive;font-size:clamp(2.4rem,8vw,4rem);margin:4px 0 0;
+  background:linear-gradient(90deg,#ffd76a,#ff7a7a,#ffd76a);background-size:200% auto;
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  animation:shine 4s linear infinite;filter:drop-shadow(0 0 14px rgba(255,215,106,.45))}
+@keyframes shine{to{background-position:200% center}}
+.sub{opacity:.85;margin:8px 0 0}
+.cd{display:flex;justify-content:center;gap:10px;margin:20px 0 18px;flex-wrap:wrap}
+.cd div{background:rgba(255,255,255,.07);border:1px solid rgba(255,215,106,.4);border-radius:14px;padding:10px 6px;min-width:76px}
+.cd b{display:block;font-size:2rem;color:var(--gold);font-variant-numeric:tabular-nums}
+.cd span{font-size:.75rem;opacity:.8;text-transform:uppercase;letter-spacing:.08em}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{background:rgba(255,255,255,.06);border-radius:16px;padding:14px 8px;border:1px solid rgba(255,255,255,.12)}
+.stat b{display:block;font-size:1.4rem;color:var(--gold)}
+.stat span{font-size:.8rem;opacity:.8}
+
+.card{background:rgba(255,255,255,.07);backdrop-filter:blur(10px);border:1px solid rgba(255,215,106,.35);
+  border-radius:22px;padding:24px;margin-bottom:22px;box-shadow:0 10px 40px rgba(0,0,0,.35);animation:rise .6s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(18px)}}
+.card h2{margin:0 0 14px;font-size:1.3rem;color:var(--gold)}
+label{display:block;font-weight:600;margin:12px 0 6px;font-size:.95rem}
+input,textarea{width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.25);
+  background:rgba(0,0,0,.28);color:var(--text);font:inherit}
+textarea{min-height:86px;resize:vertical}
+input:focus,textarea:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(255,215,106,.2)}
+button{margin-top:16px;width:100%;padding:14px;border:0;border-radius:14px;font:inherit;font-weight:800;font-size:1rem;
+  color:#1a0b0b;background:linear-gradient(135deg,var(--gold),#ffb347);cursor:pointer;
+  box-shadow:0 6px 20px rgba(255,190,80,.4);transition:transform .15s,filter .15s}
+button:hover{transform:translateY(-2px);filter:brightness(1.05)}
+button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+button.red{background:linear-gradient(135deg,#ff6b6b,#e53e3e);color:#fff}
+button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,255,255,.3);box-shadow:none}
+.msg{margin-top:12px;font-weight:600;min-height:1.4em}
+.ok{color:var(--green)}.err{color:var(--red)}
+.hint{font-size:.85rem;opacity:.75;margin:8px 0 0;line-height:1.45}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.12);font-size:.9rem;animation:pop .4s ease}
+@keyframes pop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+.divider{border:0;border-top:1px solid rgba(255,255,255,.15);margin:18px 0}
+.adminlink{margin-top:4px;background:transparent;border:0;box-shadow:none;color:var(--gold);opacity:.8;font-size:.9rem;padding:8px}
+.pinbox{background:rgba(255,215,106,.08);border:1px dashed rgba(255,215,106,.5);border-radius:14px;padding:12px 14px;margin-top:12px}
+.pinbox b{color:var(--gold)}
+
+.gift{font-size:1.5rem;font-weight:800;color:var(--gold);text-align:center;padding:18px;border-radius:16px;
+  background:rgba(229,62,62,.18);border:1px dashed var(--gold);animation:boom .7s ease;margin-top:16px}
+@keyframes boom{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}
+.wishes p{margin:10px 0;line-height:1.5}
+.budget{text-align:center;margin-top:10px;font-weight:800;color:var(--green)}
+
+/* LEADERBOARD */
+.board .row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);margin-bottom:6px}
+.board .row.me{background:rgba(255,215,106,.18);border:1px solid var(--gold)}
+.board .pos{width:34px;text-align:center;font-weight:800}
+.board .nm{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .row b{color:var(--gold);font-size:1.1rem}
+
+/* GAME */
+#gameBox{position:relative;background:#050c1a;border-radius:16px}
+#game{width:100%;height:auto;display:block;border-radius:16px;border:2px solid var(--gold);touch-action:none;cursor:pointer;
+  box-shadow:0 0 0 4px rgba(255,215,106,.12)}
+#gameBox:fullscreen{display:flex;align-items:center;justify-content:center;border-radius:0}
+#gameBox:fullscreen #game{width:100vw;height:auto;max-height:100vh;border-radius:0;border:0;box-shadow:none}
+.gamebar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap}
+.gamebar button{width:auto;margin:0;padding:10px 16px;font-size:.9rem}
+</style>
+</head>
+<body>
+<div id="snow"></div>
+<div class="wrap">
+
+  <header class="hero">
+    <div class="tree">🎄</div>
+    <h1>Тайный Санта</h1>
+    <p class="sub">Новый год 2027 · бюджет подарка <b>строго до 1500 грн</b></p>
+    <div class="cd">
+      <div><b id="cdD">--</b><span>дней</span></div>
+      <div><b id="cdH">--</b><span>часов</span></div>
+      <div><b id="cdM">--</b><span>минут</span></div>
+      <div><b id="cdS">--</b><span>секунд</span></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="stCount">0</b><span>участников</span></div>
+      <div class="stat"><b id="stStatus">Набор</b><span>статус игры</span></div>
+      <div class="stat"><b id="stDays">--</b><span>дней до НГ</span></div>
+    </div>
+  </header>
+
+  <!-- ВХОД -->
+  <section class="card" id="loginCard">
+    <h2>✨ Регистрация и вход</h2>
+    <label>Твоё имя (его увидят остальные)</label>
+    <input id="name" maxlength="30" placeholder="Например: Мама">
+    <label>Придумай код для повторного входа (4 цифры)</label>
+    <input id="pin" inputmode="numeric" maxlength="4" placeholder="Например: 4721">
+    <div class="pinbox">
+      <b>Зачем нужен код?</b> Он нужен, чтобы зайти снова с другого телефона или после очистки браузера.
+      Просто придумай любые 4 цифры и запиши их. Без кода чужой человек не сможет зайти под твоим именем.
+    </div>
+    <label>Пожелания на подарок</label>
+    <textarea id="wish" maxlength="500" placeholder="Плед, книга, кофе..."></textarea>
+    <label>Категорически НЕ дарить</label>
+    <textarea id="avoid" maxlength="300" placeholder="Духи, гаджеты, ..."></textarea>
+    <button id="joinBtn">Присоединиться 🎅</button>
+    <p class="hint">Уже регистрировался? Введи своё имя и код, и войдёшь на любом устройстве.</p>
+    <div class="msg" id="joinMsg"></div>
+  </section>
+
+  <!-- ПРОФИЛЬ -->
+  <section class="card hidden" id="profileCard">
+    <h2>🎅 Привет, <span id="hiName"></span>!</h2>
+    <label>Твои пожелания</label>
+    <textarea id="pWish" maxlength="500" placeholder="Плед, книга, кофе..."></textarea>
+    <label>Категорически НЕ дарить</label>
+    <textarea id="pAvoid" maxlength="300" placeholder="Духи, гаджеты, ..."></textarea>
+    <button id="saveBtn" class="ghost">💾 Сохранить пожелания</button>
+    <div class="msg" id="profMsg"></div>
+    <hr class="divider">
+    <button id="revealBtn">🎁 Кому я дарю?</button>
+    <p class="hint" id="revealHint"></p>
+    <div class="msg" id="revealMsg"></div>
+    <div id="result" class="hidden"></div>
+    <button id="logoutBtn" class="ghost">Выйти из профиля</button>
+  </section>
+
+  <!-- УЧАСТНИКИ -->
+  <section class="card">
+    <h2>👥 Участники <span id="chipsCount"></span></h2>
+    <div class="chips" id="list"></div>
+    <p class="hint" id="drawHint"></p>
+  </section>
+
+  <!-- ИГРА -->
+  <section class="card">
+    <h2>🛷 Санта-раннер</h2>
+    <div id="gameBox">
+      <canvas id="game" width="800" height="400"></canvas>
+    </div>
+    <div class="gamebar">
+      <p class="hint" style="margin:0">Пробел, стрелка вверх или тап: прыжок. Собирай ★ и перепрыгивай препятствия.</p>
+      <button id="fsBtn" class="ghost">⛶ На весь экран</button>
+    </div>
+  </section>
+
+  <!-- ТАБЛИЦА РЕКОРДОВ -->
+  <section class="card">
+    <h2>🏆 Таблица рекордов</h2>
+    <p class="hint" id="myPlace"></p>
+    <div class="board" id="board" style="margin-top:12px"></div>
+  </section>
+
+  <!-- АДМИНКА -->
+  <div style="text-align:center">
+    <button class="adminlink" id="toggleAdmin">👑 Вход для организатора</button>
+  </div>
+
+  <section class="card hidden" id="adminCard">
+    <h2>👑 Панель организатора</h2>
+    <div id="adminLogin">
+      <p class="hint" id="adminLoginHint"></p>
+      <label>Пароль организатора</label>
+      <input id="adminPass" type="password" placeholder="Пароль">
+      <button id="adminLoginBtn">Войти</button>
+      <div class="msg" id="adminMsg"></div>
+    </div>
+    <div id="adminPanel" class="hidden">
+      <p class="hint" id="adminStat"></p>
+      <button id="adminDraw" class="red">🎲 Провести жеребьёвку</button>
+      <p class="hint">После жеребьёвки получатели назначены, но участники их ещё не видят.</p>
+      <button id="adminOpen">🎁 Открыть подарки всем</button>
+      <button id="adminClose" class="ghost">🙈 Скрыть подарки обратно</button>
+      <div class="msg" id="adminPanelMsg"></div>
+      <button id="adminLogout" class="ghost">Выйти из панели</button>
+    </div>
+  </section>
+
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// ====== Firebase ======
+const firebaseConfig = {
+  apiKey: "AIzaSyC2yZ_69wFRQDlbUPLB961v1Drtv7IeFX0",
+  authDomain: "secret-santa-e2758.firebaseapp.com",
+  databaseURL: "https://secret-santa-e2758-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "secret-santa-e2758",
+  storageBucket: "secret-santa-e2758.firebasestorage.app",
+  messagingSenderId: "302556848486",
+  appId: "1:302556848486:web:43e4ef803f5ecb100168a7"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ====== Утилиты ======
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toId = n => n.trim().toLowerCase().replace(/[.#$\[\]\/\s]+/g, '_');
+const sha256 = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))]
+  .map(b => b.toString(16).padStart(2, '0')).join('');
+const show = (el, text, ok = false) => { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); };
+const clearMsg = el => { el.textContent = ''; el.className = 'msg'; };
+
+function derange(arr) {
+  let p;
+  do {
+    p = [...arr];
+    for (let i = p.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [p[i], p[j]] = [p[j], p[i]];
     }
+  } while (p.some((x, i) => x === arr[i]));
+  return p;
+}
+
+// ====== Состояние ======
+let me = JSON.parse(localStorage.getItem('santa_me') || 'null');
+let drawn = false;
+let revealOpen = false;
+let adminHash = null;
+let participants = {};
+let scores = {};
+let myBest = 0;
+let profileFilled = false;
+
+db.ref('meta/drawn').on('value', s => { drawn = !!s.val(); renderAll(); });
+db.ref('meta/revealOpen').on('value', s => { revealOpen = !!s.val(); renderAll(); });
+db.ref('meta/adminHash').on('value', s => { adminHash = s.val() || null; renderAll(); });
+db.ref('participants').on('value', s => {
+  participants = s.val() || {};
+  if (me && !profileFilled && participants[me.id]) fillProfile();
+  renderAll();
+});
+db.ref('scores').on('value', s => {
+  scores = s.val() || {};
+  myBest = me && scores[me.id] ? (scores[me.id].best || 0) : 0;
+  renderBoard();
+});
+
+function fillProfile() {
+  const p = participants[me.id];
+  if (!p) return;
+  $('pWish').value = p.wish || '';
+  $('pAvoid').value = p.avoid || '';
+  profileFilled = true;
+}
+
+function isAdmin() {
+  return !!adminHash && localStorage.getItem('santa_admin') === adminHash;
+}
+
+function renderBoard() {
+  const rows = Object.entries(scores)
+    .map(([id, v]) => ({ id, name: v.name || '?', best: v.best || 0 }))
+    .sort((a, b) => b.best - a.best)
+    .slice(0, 15);
+
+  $('board').innerHTML = rows.length
+    ? rows.map((r, i) => `
+        <div class="row ${me && r.id === me.id ? 'me' : ''}">
+          <span class="pos">${['🥇','🥈','🥉'][i] || (i + 1)}</span>
+          <span class="nm">${esc(r.name)}</span>
+          <b>${r.best}</b>
+        </div>`).join('')
+    : '<p class="hint">Пока никто не играл. Стань первым!</p>';
+
+  if (me) {
+    const idx = rows.findIndex(r => r.id === me.id);
+    $('myPlace').textContent = idx >= 0
+      ? `Ты на ${idx + 1} месте, твой рекорд: ${myBest}`
+      : 'Сыграй в раннер, чтобы попасть в таблицу';
+  } else {
+    $('myPlace').textContent = 'Войди в профиль, чтобы играть и попасть в таблицу';
   }
 }
+
+function renderAll() {
+  const list = Object.values(participants);
+  const n = list.length;
+
+  $('stCount').textContent = n;
+  $('stStatus').textContent = drawn ? (revealOpen ? 'Открыто' : 'Готово') : 'Набор';
+  $('chipsCount').textContent = `(${n})`;
+  $('list').innerHTML = n
+    ? list.map(p => `<span class="chip">🎅 ${esc(p.name)}</span>`).join('')
+    : '<span class="chip">Пока никого, будь первым!</span>';
+
+  $('loginCard').classList.toggle('hidden', !!me);
+  $('profileCard').classList.toggle('hidden', !me);
+  $('hiName').textContent = me ? me.name : '';
+
+  $('joinBtn').disabled = drawn;
+  $('saveBtn').disabled = drawn;
+
+  const canReveal = drawn && revealOpen;
+  $('revealBtn').disabled = !canReveal;
+  $('revealHint').textContent = canReveal
+    ? ''
+    : (drawn ? 'Организатор ещё не открыл подарки 🎄' : 'Жеребьёвка ещё не проведена 🎄');
+
+  $('drawHint').textContent = drawn
+    ? 'Жеребьёвка проведена. Регистрация закрыта.'
+    : (n < 3 ? `Жеребьёвка откроется, когда будет минимум 3 участника (сейчас ${n}/3).`
+             : 'Все готовы? Организатор может провести жеребьёвку.');
+
+  $('adminLoginHint').textContent = adminHash
+    ? 'Введи пароль организатора.'
+    : 'Пароль организатора ещё не задан. Введи новый пароль и нажми «Создать пароль». Задай его первым, до того как появятся участники.';
+  $('adminLoginBtn').textContent = adminHash ? 'Войти' : 'Создать пароль';
+
+  const admin = isAdmin();
+  $('adminLogin').classList.toggle('hidden', admin);
+  $('adminPanel').classList.toggle('hidden', !admin);
+  if (admin) {
+    $('adminStat').textContent =
+      `Участников: ${n} · жеребьёвка: ${drawn ? 'проведена' : 'не проведена'} · подарки: ${revealOpen ? 'открыты' : 'скрыты'}`;
+    $('adminDraw').disabled = drawn || n < 3;
+    $('adminOpen').disabled = !drawn || revealOpen;
+    $('adminClose').disabled = !revealOpen;
+  }
+  renderBoard();
+}
+
+// ====== Регистрация / вход ======
+$('joinBtn').onclick = async () => {
+  const msg = $('joinMsg');
+  const name = $('name').value.trim();
+  const pin = $('pin').value.trim();
+  if (name.length < 2) return show(msg, 'Введи имя (минимум 2 символа)');
+  if (!/^\d{4}$/.test(pin)) return show(msg, 'Код — ровно 4 цифры');
+  if (drawn) return show(msg, 'Жеребьёвка уже прошла 🎁');
+
+  try {
+    const id = toId(name);
+    const pinHash = await sha256(id + '|' + pin);
+    const ref = db.ref('participants/' + id);
+    const snap = await ref.get();
+
+    if (snap.exists() && snap.val().pinHash !== pinHash)
+      return show(msg, 'Это имя уже занято с другим кодом. Если это ты, введи свой код');
+
+    const old = snap.exists() ? snap.val() : null;
+    await ref.set({
+      name,
+      pinHash,
+      wish: $('wish').value.trim(),
+      avoid: $('avoid').value.trim(),
+      joinedAt: old ? old.joinedAt : Date.now()
+    });
+
+    me = { id, name, pinHash };
+    localStorage.setItem('santa_me', JSON.stringify(me));
+    profileFilled = false;
+    fillProfile();
+    show(msg, old ? 'Ты вошёл, пожелания обновлены 🎄' : 'Готово! Ты в игре 🎄', true);
+    renderAll();
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+// ====== Сохранить пожелания ======
+$('saveBtn').onclick = async () => {
+  const msg = $('profMsg');
+  if (!me) return;
+  if (drawn) return show(msg, 'Жеребьёвка уже прошла, менять нельзя');
+  try {
+    const old = participants[me.id] || {};
+    await db.ref('participants/' + me.id).set({
+      name: me.name,
+      pinHash: me.pinHash,
+      wish: $('pWish').value.trim(),
+      avoid: $('pAvoid').value.trim(),
+      joinedAt: old.joinedAt || Date.now()
+    });
+    show(msg, 'Сохранено ✨', true);
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+// ====== Выход ======
+function logout() {
+  me = null;
+  profileFilled = false;
+  myBest = 0;
+  localStorage.removeItem('santa_me');
+  $('result').classList.add('hidden');
+  clearMsg($('revealMsg'));
+  renderAll();
+}
+$('logoutBtn').onclick = logout;
+
+// ====== Кому я дарю ======
+$('revealBtn').onclick = async () => {
+  const msg = $('revealMsg');
+  clearMsg(msg);
+  if (!me) return;
+  if (!drawn || !revealOpen) return show(msg, 'Подарки ещё не открыты, жди 🎄');
+
+  try {
+    const p = await db.ref('participants/' + me.id).get();
+    if (!p.exists() || p.val().pinHash !== me.pinHash) {
+      logout();
+      return;
+    }
+    const a = await db.ref('assignments/' + me.id).get();
+    if (!a.exists()) return show(msg, 'Для тебя нет получателя, напиши организатору');
+
+    const r = (await db.ref('participants/' + a.val()).get()).val();
+    if (!r) return show(msg, 'Получатель не найден, напиши организатору');
+
+    $('result').innerHTML = `
+      <div class="gift">🎁 Ты даришь: ${esc(r.name)}</div>
+      <div class="wishes">
+        <p><b>✨ Пожелания:</b> ${esc(r.wish || 'не указаны, удиви! 😉')}</p>
+        <p><b>🚫 Категорически НЕ дарить:</b> ${esc(r.avoid || 'ничего нет 👍')}</p>
+      </div>
+      <div class="budget">💰 Бюджет: строго до 1500 грн</div>`;
+    $('result').classList.remove('hidden');
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+// ====== Организатор ======
+$('toggleAdmin').onclick = () => $('adminCard').classList.toggle('hidden');
+
+$('adminLoginBtn').onclick = async () => {
+  const msg = $('adminMsg');
+  clearMsg(msg);
+  const pass = $('adminPass').value;
+  if (pass.length < 4) return show(msg, 'Пароль минимум 4 символа');
+
+  try {
+    const h = await sha256('admin|' + pass);
+
+    if (!adminHash) {
+      const tx = await db.ref('meta/adminHash').transaction(cur => cur ? undefined : h);
+      if (!tx.committed) return show(msg, 'Пароль уже задан, введи его');
+      localStorage.setItem('santa_admin', h);
+      $('adminPass').value = '';
+      show(msg, 'Пароль создан. Запомни его!', true);
+      return renderAll();
+    }
+
+    if (h !== adminHash) return show(msg, 'Неверный пароль');
+    localStorage.setItem('santa_admin', h);
+    $('adminPass').value = '';
+    clearMsg(msg);
+    renderAll();
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+$('adminLogout').onclick = () => {
+  localStorage.removeItem('santa_admin');
+  renderAll();
+};
+
+$('adminDraw').onclick = async () => {
+  const msg = $('adminPanelMsg');
+  clearMsg(msg);
+  if (!isAdmin()) return;
+
+  const pSnap = await db.ref('participants').get();
+  const ids = Object.keys(pSnap.val() || {});
+  if (ids.length < 3) return show(msg, 'Нужно минимум 3 участника');
+  if (!confirm('Провести жеребьёвку? После этого регистрация закроется, отменить будет нельзя.')) return;
+
+  try {
+    const tx = await db.ref('meta/drawn').transaction(cur => cur ? undefined : true);
+    if (!tx.committed) return show(msg, 'Жеребьёвка уже проведена');
+
+    const freshIds = Object.keys((await db.ref('participants').get()).val() || {});
+    const receivers = derange(freshIds);
+    const updates = {};
+    freshIds.forEach((giver, i) => updates[giver] = receivers[i]);
+    await db.ref('assignments').update(updates);
+    show(msg, 'Жеребьёвка готова! Подарки пока скрыты, открой их, когда будешь готов 🎁', true);
+  } catch (e) {
+    show(msg, 'Ошибка при записи: ' + e.message);
+  }
+};
+
+$('adminOpen').onclick = async () => {
+  const msg = $('adminPanelMsg');
+  clearMsg(msg);
+  if (!isAdmin()) return;
+  try {
+    await db.ref('meta/revealOpen').set(true);
+    show(msg, 'Подарки открыты для всех 🎉', true);
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+$('adminClose').onclick = async () => {
+  const msg = $('adminPanelMsg');
+  clearMsg(msg);
+  if (!isAdmin()) return;
+  try {
+    await db.ref('meta/revealOpen').set(false);
+    show(msg, 'Подарки снова скрыты', true);
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+// ====== Обратный отсчёт ======
+const NY = new Date(2027, 0, 1, 0, 0, 0);
+function tickCountdown() {
+  const diff = NY - new Date();
+  if (diff <= 0) {
+    ['cdD','cdH','cdM','cdS'].forEach(id => $(id).textContent = '0');
+    $('stDays').textContent = '🎉';
+    return;
+  }
+  const d = Math.floor(diff / 864e5);
+  const h = Math.floor(diff / 36e5) % 24;
+  const m = Math.floor(diff / 6e4) % 60;
+  const s = Math.floor(diff / 1e3) % 60;
+  $('cdD').textContent = d;
+  $('cdH').textContent = String(h).padStart(2, '0');
+  $('cdM').textContent = String(m).padStart(2, '0');
+  $('cdS').textContent = String(s).padStart(2, '0');
+  $('stDays').textContent = d;
+}
+setInterval(tickCountdown, 1000);
+tickCountdown();
+
+$('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
+
+// ====== Снежинки на фоне страницы ======
+(function snow() {
+  for (let i = 0; i < 50; i++) {
+    const f = document.createElement('div');
+    f.className = 'flake';
+    f.textContent = '❄';
+    f.style.left = Math.random() * 100 + 'vw';
+    f.style.fontSize = (8 + Math.random() * 16) + 'px';
+    f.style.animationDuration = (6 + Math.random() * 10) + 's';
+    f.style.animationDelay = -Math.random() * 15 + 's';
+    $('snow').appendChild(f);
+  }
+})();
+
+// ====== Полный экран ======
+$('fsBtn').onclick = () => {
+  const el = $('gameBox');
+  if (document.fullscreenElement) {
+    document.exitFullscreen();
+  } else if (el.requestFullscreen) {
+    el.requestFullscreen().catch(() => alert('Полный экран не поддерживается этим браузером'));
+  } else {
+    alert('Полный экран не поддерживается этим браузером');
+  }
+};
+
+// ====== Санта-раннер ======
+(function game() {
+  const cv = $('game');
+  const ctx = cv.getContext('2d');
+  const W = 800, H = 400, GROUND = 330, SX = 110;
+
+  let g;
+  function fresh() {
+    return {
+      st: 'idle',            // idle | play | over
+      y: 0, vy: 0,           // высота прыжка
+      obs: [], coins: [],
+      dist: 0, coinCount: 0, speed: 6,
+      spawnT: 60, coinT: 90, tick: 0,
+      stars: Array.from({ length: 60 }, () => ({
+        x: Math.random() * W, y: Math.random() * 220,
+        r: Math.random() * 1.4 + .4, s: Math.random() * .3 + .05
+      })),
+      flakes: Array.from({ length: 30 }, () => ({
+        x: Math.random() * W, y: Math.random() * H, r: Math.random() * 2 + 1, v: Math.random() * 1.2 + .5
+      }))
+    };
+  }
+  g = fresh();
+
+  const scoreOf = () => Math.floor(g.dist / 10) + g.coinCount * 25;
+
+  function jump() {
+    if (!me) {
+      const target = $('loginCard').classList.contains('hidden') ? $('profileCard') : $('loginCard');
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (g.st === 'over') {
+      const tail = fresh();
+      tail.st = 'play';
+      g = tail;
+      return;
+    }
+    if (g.st === 'idle') g.st = 'play';
+    if (g.st === 'play' && g.y === 0) g.vy = 15;
+  }
+
+  function gameOver() {
+    g.st = 'over';
+    const sc = scoreOf();
+    if (me && sc > myBest) {
+      myBest = sc;
+      db.ref('scores/' + me.id).set({
+        name: me.name, best: sc, pinHash: me.pinHash, ts: Date.now()
+      }).catch(e => console.error('Рекорд не сохранён:', e.message));
+    }
+  }
+
+  function update() {
+    g.tick++;
+
+    // прыжок
+    if (g.y > 0 || g.vy !== 0) {
+      g.vy -= 0.85;
+      g.y += g.vy;
+      if (g.y <= 0) { g.y = 0; g.vy = 0; }
+    }
+
+    g.speed = Math.min(15, 6 + g.dist / 700);
+    g.dist += g.speed;
+
+    // препятствия
+    g.spawnT--;
+    if (g.spawnT <= 0) {
+      const r = Math.random();
+      const type = r < .4 ? 'tree' : r < .7 ? 'gift' : 'snow';
+      const w = type === 'gift' ? 46 : 40;
+      const h = type === 'tree' ? 74 : type === 'gift' ? 44 : 64;
+      g.obs.push({ x: W + 20, type, w, h });
+      g.spawnT = Math.max(42, 70 + Math.random() * 70 - g.speed * 3);
+    }
+
+    // монетки рядами на разной высоте
+    g.coinT--;
+    if (g.coinT <= 0) {
+      const count = 1 + Math.floor(Math.random() * 3);
+      const heights = [40, 80, 110];
+      const h = heights[Math.floor(Math.random() * heights.length)];
+      for (let i = 0; i < count; i++) g.coins.push({ x: W + 20 + i * 30, h });
+      g.coinT = Math.max(60, 120 + Math.random() * 120 - g.speed * 4);
+    }
+
+    g.obs.forEach(o => o.x -= g.speed);
+    g.coins.forEach(c => c.x -= g.speed);
+    g.obs = g.obs.filter(o => o.x > -80);
+    g.coins = g.coins.filter(c => c.x > -40);
+
+    // хитбокс Санты
+    const bx1 = SX + 8, bx2 = SX + 42;
+    const bBot = GROUND - g.y, bTop = bBot - 68;
+
+    for (const o of g.obs) {
+      const ox1 = o.x + 6, ox2 = o.x + o.w - 6;
+      const oTop = GROUND - o.h;
+      if (bx2 > ox1 && bx1 < ox2 && bBot > oTop && bTop < GROUND) {
+        gameOver();
+        return;
+      }
+    }
+
+    g.coins = g.coins.filter(c => {
+      const cy = GROUND - c.h;
+      const hit = c.x > bx1 - 14 && c.x < bx2 + 14 && cy > bTop - 14 && cy < bBot + 14;
+      if (hit) g.coinCount++;
+      return !hit;
+    });
+  }
+
+  function drawSky() {
+    const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
+    sky.addColorStop(0, '#060c24');
+    sky.addColorStop(1, '#2b4a94');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // звёзды
+    ctx.fillStyle = '#fff';
+    g.stars.forEach(st => {
+      if (g.st === 'play') st.x -= st.s;
+      if (st.x < 0) st.x = W;
+      ctx.globalAlpha = .8;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+
+    // луна
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.arc(720, 70, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2b4a94';
+    ctx.beginPath(); ctx.arc(708, 62, 22, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawHills() {
+    const off = g.dist * 0.3;
+    ctx.fillStyle = '#17306a';
+    ctx.beginPath();
+    ctx.moveTo(0, GROUND);
+    for (let x = 0; x <= W; x += 10) {
+      const y = GROUND - 50 - Math.sin((x + off) / 90) * 30 - Math.sin((x + off) / 37) * 10;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, GROUND);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawGround() {
+    ctx.fillStyle = '#f4f9ff';
+    ctx.fillRect(0, GROUND, W, H - GROUND);
+    ctx.fillStyle = '#ffd76a';
+    ctx.fillRect(0, GROUND, W, 4);
+    ctx.fillStyle = '#9fbcdf';
+    const off = g.dist % 60;
+    for (let x = -off; x < W; x += 60) ctx.fillRect(x, GROUND + 18, 26, 4);
+  }
+
+  function outline(lw = 2.5) {
+    ctx.strokeStyle = '#1a0b0b';
+    ctx.lineWidth = lw;
+  }
+
+  function drawTree(o) {
+    const x = o.x, w = o.w, h = o.h;
+    ctx.fillStyle = '#7a4a22';
+    ctx.fillRect(x + w / 2 - 5, GROUND - 14, 10, 14);
+    ctx.fillStyle = '#1fbf6a';
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, GROUND - h);
+    ctx.lineTo(x - 2, GROUND - 12);
+    ctx.lineTo(x + w + 2, GROUND - 12);
+    ctx.closePath();
+    ctx.fill();
+    outline(2);
+    ctx.stroke();
+    // снежная шапка
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, GROUND - h);
+    ctx.lineTo(x + w / 2 + 8, GROUND - h + 16);
+    ctx.lineTo(x + w / 2 - 8, GROUND - h + 16);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawGift(o) {
+    const x = o.x, w = o.w, h = o.h, top = GROUND - h;
+    ctx.fillStyle = '#e53e3e';
+    ctx.fillRect(x, top, w, h);
+    outline(2);
+    ctx.strokeRect(x, top, w, h);
+    ctx.fillStyle = '#ffd76a';
+    ctx.fillRect(x + w / 2 - 4, top, 8, h);
+    ctx.fillRect(x, top + h / 2 - 4, w, 8);
+    // бант
+    ctx.beginPath();
+    ctx.arc(x + w / 2 - 8, top - 2, 7, 0, Math.PI * 2);
+    ctx.arc(x + w / 2 + 8, top - 2, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawSnowman(o) {
+    const cx = o.x + o.w / 2;
+    ctx.fillStyle = '#ffffff';
+    outline(2);
+    [[20, GROUND - 20], [14, GROUND - 50], [11, GROUND - 71]].forEach(([r, cy]) => {
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+    // шляпа
+    ctx.fillStyle = '#1a0b0b';
+    ctx.fillRect(cx - 9, GROUND - 84, 18, 4);
+    ctx.fillRect(cx - 6, GROUND - 98, 12, 14);
+    // морковка
+    ctx.fillStyle = '#ff8a2b';
+    ctx.beginPath();
+    ctx.moveTo(cx + 2, GROUND - 72);
+    ctx.lineTo(cx + 14, GROUND - 70);
+    ctx.lineTo(cx + 2, GROUND - 68);
+    ctx.closePath();
+    ctx.fill();
+    // глаза
+    ctx.fillStyle = '#1a0b0b';
+    ctx.beginPath(); ctx.arc(cx - 4, GROUND - 74, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 4, GROUND - 74, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawCoin(c) {
+    const cx = c.x, cy = GROUND - c.h;
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#b07a10'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 8 : 3.5;
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawSanta() {
+    const bot = GROUND - g.y;
+    const x = SX;
+    const onGround = g.y === 0 && g.st === 'play';
+    const legs = onGround ? Math.sin(g.tick * .5) * 3 : 0;
+
+    // тень
+    const k = Math.max(.4, 1 - g.y / 200);
+    ctx.fillStyle = 'rgba(10,20,50,.35)';
+    ctx.beginPath();
+    ctx.ellipse(x + 24, GROUND + 4, 22 * k, 4 * k, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ноги и ботинки
+    ctx.fillStyle = '#1a0b0b';
+    ctx.fillRect(x + 14 + legs, bot - 6, 8, 6);
+    ctx.fillRect(x + 28 - legs, bot - 6, 8, 6);
+
+    // тело (красный кафтан)
+    ctx.fillStyle = '#e53e3e';
+    ctx.fillRect(x + 8, bot - 36, 34, 32);
+    outline(2);
+    ctx.strokeRect(x + 8, bot - 36, 34, 32);
+
+    // пояс
+    ctx.fillStyle = '#1a0b0b';
+    ctx.fillRect(x + 8, bot - 18, 34, 5);
+    ctx.fillStyle = '#ffd76a';
+    ctx.fillRect(x + 22, bot - 19, 6, 7);
+
+    // лицо
+    ctx.fillStyle = '#f5c9a0';
+    ctx.beginPath(); ctx.arc(x + 25, bot - 44, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.stroke();
+
+    // борода
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x + 25, bot - 37, 9, 0, Math.PI); ctx.fill();
+    ctx.stroke();
+
+    // глаза
+    ctx.fillStyle = '#1a0b0b';
+    ctx.beginPath(); ctx.arc(x + 21, bot - 46, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 29, bot - 46, 1.6, 0, Math.PI * 2); ctx.fill();
+
+    // шапка
+    ctx.fillStyle = '#e53e3e';
+    ctx.beginPath();
+    ctx.moveTo(x + 14, bot - 52);
+    ctx.lineTo(x + 36, bot - 52);
+    ctx.lineTo(x + 32, bot - 68);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + 12, bot - 55, 26, 5);
+    ctx.beginPath(); ctx.arc(x + 32, bot - 68, 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function drawHUD() {
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = 'bold 22px Nunito, system-ui, sans-serif';
+    ctx.fillStyle = '#ffd76a';
+    ctx.textAlign = 'left';
+    ctx.fillText('Счёт: ' + scoreOf(), 16, 34);
+    ctx.fillText('Монеты: ' + g.coinCount, 16, 62);
+    ctx.textAlign = 'right';
+    ctx.fillText('Рекорд: ' + myBest, W - 16, 34);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 16px Nunito, system-ui, sans-serif';
+    ctx.fillText(me ? 'Игрок: ' + me.name : 'Не в игре', W - 16, 62);
+    ctx.textAlign = 'left';
+  }
+
+  function drawOverlay(lines) {
+    ctx.fillStyle = 'rgba(5,10,25,.6)';
+    ctx.fillRect(0, 0, W, GROUND);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    lines.forEach(([text, size, color, dy]) => {
+      ctx.fillStyle = color;
+      ctx.font = `bold ${size}px Nunito, system-ui, sans-serif`;
+      ctx.fillText(text, W / 2, GROUND / 2 + dy);
+    });
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    drawSky();
+    drawHills();
+    drawGround();
+
+    g.obs.forEach(o => {
+      if (o.type === 'tree') drawTree(o);
+      else if (o.type === 'gift') drawGift(o);
+      else drawSnowman(o);
+    });
+
+    g.coins.forEach(drawCoin);
+
+    drawSanta();
+
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    g.flakes.forEach(f => {
+      if (g.st === 'play') f.y += f.v;
+      if (f.y > GROUND) { f.y = -5; f.x = Math.random() * W; }
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    });
+
+    drawHUD();
+
+    if (!me) {
+      drawOverlay([
+        ['🔒 Войди в профиль, чтобы играть', 28, '#ffd76a', -10],
+        ['Регистрация выше на странице', 18, '#ffffff', 26]
+      ]);
+    } else if (g.st === 'idle') {
+      drawOverlay([
+        ['Нажми пробел или тапни, чтобы начать', 24, '#ffd76a', -14],
+        ['Собирай монетки: +25 очков каждая', 18, '#ffffff', 18]
+      ]);
+    } else if (g.st === 'over') {
+      const sc = scoreOf();
+      const isRecord = me && sc >= myBest && sc > 0;
+      drawOverlay([
+        ['Игра окончена!', 30, '#ff9b9b', -34],
+        ['Счёт: ' + sc + '  ·  Монеты: ' + g.coinCount, 20, '#ffffff', 6],
+        [isRecord ? '🎉 Новый рекорд!' : 'Пробел, чтобы снова', 20, '#ffd76a', 44]
+      ]);
+    }
+  }
+
+  function loop() {
+    if (g.st === 'play') update();
+    draw();
+    requestAnimationFrame(loop);
+  }
+  loop();
+
+  window.addEventListener('keydown', e => {
+    const tag = document.activeElement && document.activeElement.tagName;
+    if ((e.code === 'Space' || e.code === 'ArrowUp') && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+      e.preventDefault();
+      jump();
+    }
+  });
+  cv.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (document.activeElement) document.activeElement.blur();
+    jump();
+  });
+})();
+</script>
+</body>
+</html>
