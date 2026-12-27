@@ -70,7 +70,6 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
 .wishes p{margin:10px 0;line-height:1.5}
 .budget{text-align:center;margin-top:10px;font-weight:800;color:var(--green)}
 
-/* LEADERBOARD */
 .board .row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05);margin-bottom:6px}
 .board .row.me{background:rgba(255,215,106,.18);border:1px solid var(--gold)}
 .board .pos{width:34px;text-align:center;font-weight:800}
@@ -85,6 +84,12 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
 #gameBox:fullscreen #game{width:100vw;height:auto;max-height:100vh;border-radius:0;border:0;box-shadow:none}
 .gamebar{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap}
 .gamebar button{width:auto;margin:0;padding:10px 16px;font-size:.9rem}
+.controls{display:none;gap:10px;margin-top:12px}
+.controls button{margin:0;padding:18px 10px;user-select:none;-webkit-user-select:none;touch-action:none}
+.controls.show{display:flex}
+.controls #duckBtn{flex:1}
+.controls #jumpBtn{flex:1}
+@media (pointer:coarse){.controls{display:flex}}
 </style>
 </head>
 <body>
@@ -158,8 +163,12 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     <div id="gameBox">
       <canvas id="game" width="800" height="400"></canvas>
     </div>
+    <div class="controls" id="controls">
+      <button id="duckBtn" class="ghost">⬇ Присесть</button>
+      <button id="jumpBtn">⬆ Прыжок</button>
+    </div>
     <div class="gamebar">
-      <p class="hint" style="margin:0">Пробел, стрелка вверх или тап: прыжок. Собирай ★ и перепрыгивай препятствия.</p>
+      <p class="hint" style="margin:0">Прыжок: пробел / стрелка вверх / тап. Присесть: стрелка вниз (удерживай). Перепрыгивай ёлки и подарки, пригибайся под сосульками и ветками.</p>
       <button id="fsBtn" class="ghost">⛶ На весь экран</button>
     </div>
   </section>
@@ -585,15 +594,19 @@ $('fsBtn').onclick = () => {
   const cv = $('game');
   const ctx = cv.getContext('2d');
   const W = 800, H = 400, GROUND = 330, SX = 110;
+  // Высота Санты стоя и присев
+  const STAND_H = 68, DUCK_H = 38;
 
   let g;
+  let duck = false;        // зажата кнопка/стрелка «вниз»
+
   function fresh() {
     return {
       st: 'idle',            // idle | play | over
       y: 0, vy: 0,           // высота прыжка
-      obs: [], coins: [],
-      dist: 0, coinCount: 0, speed: 6,
-      spawnT: 60, coinT: 90, tick: 0,
+      obs: [],
+      dist: 0, speed: 6,
+      spawnT: 60, tick: 0,
       stars: Array.from({ length: 60 }, () => ({
         x: Math.random() * W, y: Math.random() * 220,
         r: Math.random() * 1.4 + .4, s: Math.random() * .3 + .05
@@ -605,7 +618,8 @@ $('fsBtn').onclick = () => {
   }
   g = fresh();
 
-  const scoreOf = () => Math.floor(g.dist / 10) + g.coinCount * 25;
+  const scoreOf = () => Math.floor(g.dist / 10);
+  const isDucking = () => duck && g.y === 0;
 
   function jump() {
     if (!me) {
@@ -620,7 +634,7 @@ $('fsBtn').onclick = () => {
       return;
     }
     if (g.st === 'idle') g.st = 'play';
-    if (g.st === 'play' && g.y === 0) g.vy = 15;
+    if (g.st === 'play' && g.y === 0 && !duck) g.vy = 15;
   }
 
   function gameOver() {
@@ -634,10 +648,22 @@ $('fsBtn').onclick = () => {
     }
   }
 
+  // Препятствия:
+  // tree / gift — прыгаем через них (низкие)
+  // icicle / branch — высокие, под ними нужно присесть
+  const TYPES = ['tree', 'gift', 'icicle', 'branch'];
+
+  function spawnObstacle() {
+    const t = TYPES[Math.floor(Math.random() * TYPES.length)];
+    if (t === 'tree') return { x: W + 20, type: t, w: 40, h: 74 };
+    if (t === 'gift') return { x: W + 20, type: t, w: 46, h: 44 };
+    if (t === 'icicle') return { x: W + 20, type: t, w: 60, top: 40, bottom: 0 }; // висит сверху
+    return { x: W + 20, type: t, w: 80, top: 32, bottom: 0 }; // ветка сверху
+  }
+
   function update() {
     g.tick++;
 
-    // прыжок
     if (g.y > 0 || g.vy !== 0) {
       g.vy -= 0.85;
       g.y += g.vy;
@@ -647,51 +673,35 @@ $('fsBtn').onclick = () => {
     g.speed = Math.min(15, 6 + g.dist / 700);
     g.dist += g.speed;
 
-    // препятствия
     g.spawnT--;
     if (g.spawnT <= 0) {
-      const r = Math.random();
-      const type = r < .4 ? 'tree' : r < .7 ? 'gift' : 'snow';
-      const w = type === 'gift' ? 46 : 40;
-      const h = type === 'tree' ? 74 : type === 'gift' ? 44 : 64;
-      g.obs.push({ x: W + 20, type, w, h });
-      g.spawnT = Math.max(42, 70 + Math.random() * 70 - g.speed * 3);
+      g.obs.push(spawnObstacle());
+      g.spawnT = Math.max(50, 80 + Math.random() * 70 - g.speed * 3);
     }
-
-    // монетки рядами на разной высоте
-    g.coinT--;
-    if (g.coinT <= 0) {
-      const count = 1 + Math.floor(Math.random() * 3);
-      const heights = [40, 80, 110];
-      const h = heights[Math.floor(Math.random() * heights.length)];
-      for (let i = 0; i < count; i++) g.coins.push({ x: W + 20 + i * 30, h });
-      g.coinT = Math.max(60, 120 + Math.random() * 120 - g.speed * 4);
-    }
-
     g.obs.forEach(o => o.x -= g.speed);
-    g.coins.forEach(c => c.x -= g.speed);
-    g.obs = g.obs.filter(o => o.x > -80);
-    g.coins = g.coins.filter(c => c.x > -40);
+    g.obs = g.obs.filter(o => o.x > -100);
 
-    // хитбокс Санты
+    // Хитбокс Санты: стоя или присев
+    const h = isDucking() ? DUCK_H : STAND_H;
     const bx1 = SX + 8, bx2 = SX + 42;
-    const bBot = GROUND - g.y, bTop = bBot - 68;
+    const bBot = GROUND - g.y, bTop = bBot - h;
 
     for (const o of g.obs) {
       const ox1 = o.x + 6, ox2 = o.x + o.w - 6;
-      const oTop = GROUND - o.h;
-      if (bx2 > ox1 && bx1 < ox2 && bBot > oTop && bTop < GROUND) {
+      let oTop, oBot;
+      if (o.type === 'tree' || o.type === 'gift') {
+        oTop = GROUND - o.h;
+        oBot = GROUND;
+      } else {
+        // сверху висящие препятствия: от верхнего края до нижнего
+        oTop = GROUND - 150;
+        oBot = GROUND - 150 + o.top + 30;
+      }
+      if (bx2 > ox1 && bx1 < ox2 && bBot > oTop && bTop < oBot) {
         gameOver();
         return;
       }
     }
-
-    g.coins = g.coins.filter(c => {
-      const cy = GROUND - c.h;
-      const hit = c.x > bx1 - 14 && c.x < bx2 + 14 && cy > bTop - 14 && cy < bBot + 14;
-      if (hit) g.coinCount++;
-      return !hit;
-    });
   }
 
   function drawSky() {
@@ -701,7 +711,6 @@ $('fsBtn').onclick = () => {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
 
-    // звёзды
     ctx.fillStyle = '#fff';
     g.stars.forEach(st => {
       if (g.st === 'play') st.x -= st.s;
@@ -713,7 +722,6 @@ $('fsBtn').onclick = () => {
     });
     ctx.globalAlpha = 1;
 
-    // луна
     ctx.fillStyle = '#fff3c4';
     ctx.beginPath(); ctx.arc(720, 70, 26, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#2b4a94';
@@ -744,11 +752,6 @@ $('fsBtn').onclick = () => {
     for (let x = -off; x < W; x += 60) ctx.fillRect(x, GROUND + 18, 26, 4);
   }
 
-  function outline(lw = 2.5) {
-    ctx.strokeStyle = '#1a0b0b';
-    ctx.lineWidth = lw;
-  }
-
   function drawTree(o) {
     const x = o.x, w = o.w, h = o.h;
     ctx.fillStyle = '#7a4a22';
@@ -760,9 +763,7 @@ $('fsBtn').onclick = () => {
     ctx.lineTo(x + w + 2, GROUND - 12);
     ctx.closePath();
     ctx.fill();
-    outline(2);
-    ctx.stroke();
-    // снежная шапка
+    ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.moveTo(x + w / 2, GROUND - h);
@@ -776,114 +777,112 @@ $('fsBtn').onclick = () => {
     const x = o.x, w = o.w, h = o.h, top = GROUND - h;
     ctx.fillStyle = '#e53e3e';
     ctx.fillRect(x, top, w, h);
-    outline(2);
+    ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
     ctx.strokeRect(x, top, w, h);
     ctx.fillStyle = '#ffd76a';
     ctx.fillRect(x + w / 2 - 4, top, 8, h);
     ctx.fillRect(x, top + h / 2 - 4, w, 8);
-    // бант
-    ctx.beginPath();
-    ctx.arc(x + w / 2 - 8, top - 2, 7, 0, Math.PI * 2);
-    ctx.arc(x + w / 2 + 8, top - 2, 7, 0, Math.PI * 2);
-    ctx.fill();
   }
 
-  function drawSnowman(o) {
-    const cx = o.x + o.w / 2;
-    ctx.fillStyle = '#ffffff';
-    outline(2);
-    [[20, GROUND - 20], [14, GROUND - 50], [11, GROUND - 71]].forEach(([r, cy]) => {
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    });
-    // шляпа
-    ctx.fillStyle = '#1a0b0b';
-    ctx.fillRect(cx - 9, GROUND - 84, 18, 4);
-    ctx.fillRect(cx - 6, GROUND - 98, 12, 14);
-    // морковка
-    ctx.fillStyle = '#ff8a2b';
-    ctx.beginPath();
-    ctx.moveTo(cx + 2, GROUND - 72);
-    ctx.lineTo(cx + 14, GROUND - 70);
-    ctx.lineTo(cx + 2, GROUND - 68);
-    ctx.closePath();
-    ctx.fill();
-    // глаза
-    ctx.fillStyle = '#1a0b0b';
-    ctx.beginPath(); ctx.arc(cx - 4, GROUND - 74, 1.6, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 4, GROUND - 74, 1.6, 0, Math.PI * 2); ctx.fill();
-  }
-
-  function drawCoin(c) {
-    const cx = c.x, cy = GROUND - c.h;
-    ctx.fillStyle = '#ffd76a';
-    ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#b07a10'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? 8 : 3.5;
-      const a = -Math.PI / 2 + i * Math.PI / 5;
-      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
-      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  // Сосулька / ветка висят сверху: нужно пригнуться
+  function drawHanging(o) {
+    const x = o.x, w = o.w;
+    const hangY = GROUND - 150;
+    if (o.type === 'icicle') {
+      ctx.fillStyle = '#cfeaff';
+      ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, hangY - 10);
+      ctx.lineTo(x + w, hangY - 10);
+      ctx.lineTo(x + w - 14, hangY + 36);
+      ctx.lineTo(x + w / 2, hangY + 12);
+      ctx.lineTo(x + 14, hangY + 36);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else {
+      // ветка с хвоей
+      ctx.strokeStyle = '#7a4a22'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x, hangY); ctx.lineTo(x + w, hangY + 6);
+      ctx.stroke();
+      ctx.fillStyle = '#1fbf6a';
+      ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        const px = x + 8 + i * (w - 16) / 4;
+        ctx.beginPath();
+        ctx.ellipse(px, hangY + 14, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.lineCap = 'butt';
     }
-    ctx.closePath();
-    ctx.fill();
   }
 
   function drawSanta() {
+    const duckNow = isDucking();
     const bot = GROUND - g.y;
     const x = SX;
     const onGround = g.y === 0 && g.st === 'play';
-    const legs = onGround ? Math.sin(g.tick * .5) * 3 : 0;
+    const legs = onGround && !duckNow ? Math.sin(g.tick * .5) * 3 : 0;
 
-    // тень
     const k = Math.max(.4, 1 - g.y / 200);
     ctx.fillStyle = 'rgba(10,20,50,.35)';
     ctx.beginPath();
     ctx.ellipse(x + 24, GROUND + 4, 22 * k, 4 * k, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // ноги и ботинки
+    ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
+
+    if (duckNow) {
+      // Санта присел: сжатый кафтан, низкая голова
+      ctx.fillStyle = '#e53e3e';
+      ctx.fillRect(x + 4, bot - 26, 42, 26);
+      ctx.strokeRect(x + 4, bot - 26, 42, 26);
+      ctx.fillStyle = '#1a0b0b';
+      ctx.fillRect(x + 4, bot - 10, 42, 4);
+      ctx.fillStyle = '#f5c9a0';
+      ctx.beginPath(); ctx.arc(x + 30, bot - 30, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(x + 30, bot - 24, 8, 0, Math.PI); ctx.fill();
+      ctx.fillStyle = '#e53e3e';
+      ctx.beginPath();
+      ctx.moveTo(x + 20, bot - 36); ctx.lineTo(x + 40, bot - 36); ctx.lineTo(x + 38, bot - 48);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1a0b0b';
+      ctx.fillRect(x + 8 + legs, bot - 4, 10, 4);
+      ctx.fillRect(x + 32 - legs, bot - 4, 10, 4);
+      return;
+    }
+
     ctx.fillStyle = '#1a0b0b';
     ctx.fillRect(x + 14 + legs, bot - 6, 8, 6);
     ctx.fillRect(x + 28 - legs, bot - 6, 8, 6);
 
-    // тело (красный кафтан)
     ctx.fillStyle = '#e53e3e';
     ctx.fillRect(x + 8, bot - 36, 34, 32);
-    outline(2);
     ctx.strokeRect(x + 8, bot - 36, 34, 32);
 
-    // пояс
     ctx.fillStyle = '#1a0b0b';
     ctx.fillRect(x + 8, bot - 18, 34, 5);
     ctx.fillStyle = '#ffd76a';
     ctx.fillRect(x + 22, bot - 19, 6, 7);
 
-    // лицо
     ctx.fillStyle = '#f5c9a0';
-    ctx.beginPath(); ctx.arc(x + 25, bot - 44, 10, 0, Math.PI * 2); ctx.fill();
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + 25, bot - 44, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
-    // борода
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(x + 25, bot - 37, 9, 0, Math.PI); ctx.fill();
-    ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + 25, bot - 37, 9, 0, Math.PI); ctx.fill(); ctx.stroke();
 
-    // глаза
     ctx.fillStyle = '#1a0b0b';
     ctx.beginPath(); ctx.arc(x + 21, bot - 46, 1.6, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(x + 29, bot - 46, 1.6, 0, Math.PI * 2); ctx.fill();
 
-    // шапка
     ctx.fillStyle = '#e53e3e';
     ctx.beginPath();
     ctx.moveTo(x + 14, bot - 52);
     ctx.lineTo(x + 36, bot - 52);
     ctx.lineTo(x + 32, bot - 68);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(x + 12, bot - 55, 26, 5);
     ctx.beginPath(); ctx.arc(x + 32, bot - 68, 4, 0, Math.PI * 2); ctx.fill();
@@ -895,7 +894,6 @@ $('fsBtn').onclick = () => {
     ctx.fillStyle = '#ffd76a';
     ctx.textAlign = 'left';
     ctx.fillText('Счёт: ' + scoreOf(), 16, 34);
-    ctx.fillText('Монеты: ' + g.coinCount, 16, 62);
     ctx.textAlign = 'right';
     ctx.fillText('Рекорд: ' + myBest, W - 16, 34);
     ctx.fillStyle = '#ffffff';
@@ -927,10 +925,8 @@ $('fsBtn').onclick = () => {
     g.obs.forEach(o => {
       if (o.type === 'tree') drawTree(o);
       else if (o.type === 'gift') drawGift(o);
-      else drawSnowman(o);
+      else drawHanging(o);
     });
-
-    g.coins.forEach(drawCoin);
 
     drawSanta();
 
@@ -951,14 +947,14 @@ $('fsBtn').onclick = () => {
     } else if (g.st === 'idle') {
       drawOverlay([
         ['Нажми пробел или тапни, чтобы начать', 24, '#ffd76a', -14],
-        ['Собирай монетки: +25 очков каждая', 18, '#ffffff', 18]
+        ['Прыгай через ёлки и подарки, пригибайся под сосульками', 18, '#ffffff', 18]
       ]);
     } else if (g.st === 'over') {
       const sc = scoreOf();
-      const isRecord = me && sc >= myBest && sc > 0;
+      const isRecord = sc > 0 && sc >= myBest;
       drawOverlay([
         ['Игра окончена!', 30, '#ff9b9b', -34],
-        ['Счёт: ' + sc + '  ·  Монеты: ' + g.coinCount, 20, '#ffffff', 6],
+        ['Счёт: ' + sc, 20, '#ffffff', 6],
         [isRecord ? '🎉 Новый рекорд!' : 'Пробел, чтобы снова', 20, '#ffd76a', 44]
       ]);
     }
@@ -971,18 +967,39 @@ $('fsBtn').onclick = () => {
   }
   loop();
 
+  // Клавиатура: пробел/стрелка вверх — прыжок, стрелка вниз — присесть
   window.addEventListener('keydown', e => {
     const tag = document.activeElement && document.activeElement.tagName;
-    if ((e.code === 'Space' || e.code === 'ArrowUp') && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+    if (e.code === 'Space' || e.code === 'ArrowUp') {
       e.preventDefault();
       jump();
+    } else if (e.code === 'ArrowDown') {
+      e.preventDefault();
+      duck = true;
     }
   });
+  window.addEventListener('keyup', e => {
+    if (e.code === 'ArrowDown') duck = false;
+  });
+
+  // Канвас: тап = прыжок
   cv.addEventListener('pointerdown', e => {
     e.preventDefault();
     if (document.activeElement) document.activeElement.blur();
     jump();
   });
+
+  // Кнопки на телефоне
+  const jumpBtn = $('jumpBtn'), duckBtn = $('duckBtn');
+  jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
+  const duckOn = e => { e.preventDefault(); duck = true; };
+  const duckOff = e => { e.preventDefault(); duck = false; };
+  duckBtn.addEventListener('pointerdown', duckOn);
+  duckBtn.addEventListener('pointerup', duckOff);
+  duckBtn.addEventListener('pointerleave', duckOff);
+  duckBtn.addEventListener('pointercancel', duckOff);
+  $('controls').classList.add('show');
 })();
 </script>
 </body>
