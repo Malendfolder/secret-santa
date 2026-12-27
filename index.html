@@ -76,7 +76,6 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
 .board .nm{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .board .row b{color:var(--gold);font-size:1.1rem}
 
-/* GAME */
 #gameBox{position:relative;background:#050c1a;border-radius:16px}
 #game{width:100%;height:auto;display:block;border-radius:16px;border:2px solid var(--gold);touch-action:none;cursor:pointer;
   box-shadow:0 0 0 4px rgba(255,215,106,.12)}
@@ -113,7 +112,6 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     </div>
   </header>
 
-  <!-- ВХОД -->
   <section class="card" id="loginCard">
     <h2>✨ Регистрация и вход</h2>
     <label>Твоё имя (его увидят остальные)</label>
@@ -133,7 +131,6 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     <div class="msg" id="joinMsg"></div>
   </section>
 
-  <!-- ПРОФИЛЬ -->
   <section class="card hidden" id="profileCard">
     <h2>🎅 Привет, <span id="hiName"></span>!</h2>
     <label>Твои пожелания</label>
@@ -150,14 +147,12 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     <button id="logoutBtn" class="ghost">Выйти из профиля</button>
   </section>
 
-  <!-- УЧАСТНИКИ -->
   <section class="card">
     <h2>👥 Участники <span id="chipsCount"></span></h2>
     <div class="chips" id="list"></div>
     <p class="hint" id="drawHint"></p>
   </section>
 
-  <!-- ИГРА -->
   <section class="card">
     <h2>🛷 Санта-раннер</h2>
     <div id="gameBox">
@@ -173,14 +168,12 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     </div>
   </section>
 
-  <!-- ТАБЛИЦА РЕКОРДОВ -->
   <section class="card">
     <h2>🏆 Таблица рекордов</h2>
     <p class="hint" id="myPlace"></p>
     <div class="board" id="board" style="margin-top:12px"></div>
   </section>
 
-  <!-- АДМИНКА -->
   <div style="text-align:center">
     <button class="adminlink" id="toggleAdmin">👑 Вход для организатора</button>
   </div>
@@ -329,10 +322,11 @@ function renderAll() {
     ? ''
     : (drawn ? 'Организатор ещё не открыл подарки 🎄' : 'Жеребьёвка ещё не проведена 🎄');
 
+  // Участникам показываем только статус, без управления жеребьёвкой
   $('drawHint').textContent = drawn
     ? 'Жеребьёвка проведена. Регистрация закрыта.'
-    : (n < 3 ? `Жеребьёвка откроется, когда будет минимум 3 участника (сейчас ${n}/3).`
-             : 'Все готовы? Организатор может провести жеребьёвку.');
+    : (n < 3 ? `Регистрация открыта. Жеребьёвку проведёт организатор, когда будет минимум 3 участника (сейчас ${n}/3).`
+             : 'Регистрация открыта. Жеребьёвку проведёт организатор.');
 
   $('adminLoginHint').textContent = adminHash
     ? 'Введи пароль организатора.'
@@ -563,7 +557,7 @@ tickCountdown();
 
 $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
 
-// ====== Снежинки на фоне страницы ======
+// ====== Снежинки ======
 (function snow() {
   for (let i = 0; i < 50; i++) {
     const f = document.createElement('div');
@@ -594,10 +588,10 @@ $('fsBtn').onclick = () => {
   const cv = $('game');
   const ctx = cv.getContext('2d');
   const W = 800, H = 400, GROUND = 330, SX = 110;
-  const S = 1.5;                       // масштаб Санты
-  const STAND_H = 102;                 // высота стоя (68 * 1.5)
-  const DUCK_H = 72;                   // высота присев (48 * 1.5)
-  const HANG_BOTTOM = GROUND - 86;     // нижний край висящих препятствий (между стоя и присев)
+  const S = 1.5;
+  const STAND_H = 102;
+  const DUCK_H = 72;
+  const HANG_BOTTOM = GROUND - 86;
 
   let g;
   let duck = false;
@@ -650,7 +644,6 @@ $('fsBtn').onclick = () => {
     }
   }
 
-  // tree / gift — прыгаем, icicle / branch — висят, пригибаемся
   const TYPES = ['tree', 'gift', 'icicle', 'branch'];
 
   function spawnObstacle() {
@@ -681,7 +674,6 @@ $('fsBtn').onclick = () => {
     g.obs.forEach(o => o.x -= g.speed);
     g.obs = g.obs.filter(o => o.x > -100);
 
-    // Хитбокс Санты: стоя или присев
     const h = isDucking() ? DUCK_H : STAND_H;
     const bx1 = SX + 10, bx2 = SX + 58;
     const bBot = GROUND - g.y, bTop = bBot - h;
@@ -693,7 +685,6 @@ $('fsBtn').onclick = () => {
         oTop = GROUND - o.h;
         oBot = GROUND;
       } else {
-        // висящие препятствия: нижний край на HANG_BOTTOM
         oTop = HANG_BOTTOM - 50;
         oBot = HANG_BOTTOM;
       }
@@ -784,7 +775,6 @@ $('fsBtn').onclick = () => {
     ctx.fillRect(x, top + h / 2 - 4, w, 8);
   }
 
-  // Сосулька / ветка висят над землёй, их нижний край на HANG_BOTTOM
   function drawHanging(o) {
     const x = o.x, w = o.w;
     if (o.type === 'icicle') {
@@ -822,14 +812,12 @@ $('fsBtn').onclick = () => {
     const onGround = g.y === 0 && g.st === 'play';
     const legs = onGround && !duckNow ? Math.sin(g.tick * .5) * 3 : 0;
 
-    // Тень на земле (в мировых координатах)
     const k = Math.max(.4, 1 - g.y / 200);
     ctx.fillStyle = 'rgba(10,20,50,.35)';
     ctx.beginPath();
     ctx.ellipse(SX + 36, GROUND + 4, 30 * k, 5 * k, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Дальше рисуем Санту в локальных координатах: ноги на (0,0), масштаб S
     ctx.save();
     ctx.translate(SX, GROUND - g.y);
     ctx.scale(S, S);
