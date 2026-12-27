@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тайный Санта 2027 🎄</title>
+<link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#ffd76a;--card:rgba(255,255,255,.08);--text:#f5f7ff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:Nunito,system-ui,sans-serif;color:var(--text);
+  background:radial-gradient(ellipse at top,#1c3d7a 0%,#0b1d3a 60%,#06101f 100%);overflow-x:hidden}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:0}
+.flake{position:absolute;top:-20px;color:#fff;opacity:.85;animation:fall linear infinite;user-select:none}
+@keyframes fall{to{transform:translateY(110vh) translateX(40px) rotate(360deg)}}
+.wrap{position:relative;z-index:1;max-width:720px;margin:0 auto;padding:32px 16px 60px}
+h1{font-family:'Mountains of Christmas',cursive;font-size:clamp(2.2rem,7vw,3.6rem);text-align:center;color:var(--gold);
+  text-shadow:0 0 12px rgba(255,215,106,.7),0 0 30px rgba(255,80,80,.4);margin:0}
+.sub{text-align:center;opacity:.85;margin:8px 0 28px}
+.card{background:var(--card);backdrop-filter:blur(10px);border:1px solid rgba(255,215,106,.35);border-radius:20px;
+  padding:24px;margin-bottom:22px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.card h2{margin:0 0 14px;font-size:1.3rem;color:var(--gold)}
+label{display:block;font-weight:600;margin:12px 0 6px;font-size:.95rem}
+input,textarea{width:100%;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.25);
+  background:rgba(0,0,0,.25);color:var(--text);font:inherit}
+textarea{min-height:90px;resize:vertical}
+button{margin-top:16px;width:100%;padding:14px;border:0;border-radius:14px;font:inherit;font-weight:800;font-size:1rem;
+  color:#1a0b0b;background:linear-gradient(135deg,var(--gold),#ffb347);cursor:pointer;
+  box-shadow:0 6px 20px rgba(255,190,80,.4);transition:transform .15s}
+button:hover{transform:translateY(-2px)}
+button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+button.red{background:linear-gradient(135deg,#ff6b6b,#e53e3e);color:#fff}
+.msg{margin-top:12px;font-weight:600;min-height:1.4em}
+.ok{color:#8ff0b8}.err{color:#ff9b9b}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.12);font-size:.9rem}
+.gift{font-size:1.5rem;font-weight:800;color:var(--gold);text-align:center;padding:18px;border-radius:16px;
+  background:rgba(229,62,62,.18);border:1px dashed var(--gold);animation:pop .6s ease;margin-top:16px}
+@keyframes pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+.wishes p{margin:10px 0}
+.budget{text-align:center;margin-top:10px;font-weight:800;color:#8ff0b8}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div id="snow"></div>
+<div class="wrap">
+  <h1>🎄 Тайный Санта 🎁</h1>
+  <p class="sub">Новый год 2027 · бюджет подарка <b>строго до 1500 грн</b></p>
+
+  <div class="card">
+    <h2>✨ Регистрация</h2>
+    <label>Твоё имя (его увидят остальные)</label>
+    <input id="name" maxlength="30" placeholder="Например: Мама">
+    <label>Секретный код (4 цифры), запомни его</label>
+    <input id="pin" inputmode="numeric" maxlength="4" placeholder="• • • •">
+    <label>Пожелания на подарок</label>
+    <textarea id="wish" maxlength="500" placeholder="Плед, книга, кофе..."></textarea>
+    <label>Категорически НЕ дарить</label>
+    <textarea id="avoid" maxlength="300" placeholder="Духи, гаджеты, ..."></textarea>
+    <button id="joinBtn">Присоединиться 🎅</button>
+    <div class="msg" id="joinMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>👥 Участники <span id="count"></span></h2>
+    <div class="chips" id="list"></div>
+    <button id="drawBtn" class="red">🎲 Провести жеребьёвку</button>
+    <div class="msg" id="drawMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>🔮 Кому я дарю?</h2>
+    <label>Имя</label>
+    <input id="rName" placeholder="Твоё имя">
+    <label>Код</label>
+    <input id="rPin" inputmode="numeric" maxlength="4" placeholder="4 цифры">
+    <button id="revealBtn">Узнать получателя 🎁</button>
+    <div class="msg" id="revealMsg"></div>
+    <div id="result" class="hidden"></div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// ====== Конфиг Firebase (публичный, его можно хранить в коде) ======
+const firebaseConfig = {
+  apiKey: "AIzaSyC2yZ_69wFRQDlbUPLB961v1Drtv7IeFX0",
+  authDomain: "secret-santa-e2758.firebaseapp.com",
+  databaseURL: "https://secret-santa-e2758-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "secret-santa-e2758",
+  storageBucket: "secret-santa-e2758.firebasestorage.app",
+  messagingSenderId: "302556848486",
+  appId: "1:302556848486:web:43e4ef803f5ecb100168a7"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ====== Утилиты ======
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toId = n => n.trim().toLowerCase().replace(/[.#$\[\]\/\s]+/g, '_');
+const sha256 = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))]
+  .map(b => b.toString(16).padStart(2, '0')).join('');
+const show = (el, text, ok = false) => { el.textContent = text; el.className = 'msg ' + (ok ? 'ok' : 'err'); };
+
+// Перемешивание без совпадений (никто не тянет сам себя)
+function derange(arr) {
+  let p;
+  do {
+    p = [...arr];
+    for (let i = p.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [p[i], p[j]] = [p[j], p[i]];
+    }
+  } while (p.some((x, i) => x === arr[i]));
+  return p;
+}
+
+// ====== Состояние в реальном времени ======
+let drawn = false;
+
+db.ref('meta/drawn').on('value', s => {
+  drawn = !!s.val();
+  $('drawBtn').disabled = drawn;
+  $('drawBtn').textContent = drawn ? '✅ Жеребьёвка проведена' : '🎲 Провести жеребьёвку';
+  $('joinBtn').disabled = drawn;
+});
+
+db.ref('participants').on('value', s => {
+  const names = Object.values(s.val() || {}).map(p => p.name);
+  $('count').textContent = `(${names.length})`;
+  $('list').innerHTML = names.length
+    ? names.map(n => `<span class="chip">🎅 ${esc(n)}</span>`).join('')
+    : '<span class="chip">Пока никого</span>';
+});
+
+// ====== Регистрация ======
+$('joinBtn').onclick = async () => {
+  const msg = $('joinMsg');
+  const name = $('name').value.trim();
+  const pin = $('pin').value.trim();
+  if (name.length < 2) return show(msg, 'Введи имя (минимум 2 символа)');
+  if (!/^\d{4}$/.test(pin)) return show(msg, 'Код — ровно 4 цифры');
+  if (drawn) return show(msg, 'Жеребьёвка уже прошла 🎁');
+
+  const id = toId(name);
+  const pinHash = await sha256(id + '|' + pin);
+  const ref = db.ref('participants/' + id);
+
+  try {
+    const snap = await ref.get();
+    if (snap.exists() && snap.val().pinHash !== pinHash)
+      return show(msg, 'Такое имя уже занято. Если это ты, введи свой код');
+
+    await ref.set({
+      name,
+      pinHash,
+      wish: $('wish').value.trim(),
+      avoid: $('avoid').value.trim(),
+      joinedAt: Date.now()
+    });
+    localStorage.setItem('santa_name', name);
+    show(msg, 'Готово! Ты в игре 🎄', true);
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+// ====== Жеребьёвка (один раз) ======
+$('drawBtn').onclick = async () => {
+  const msg = $('drawMsg');
+  const pSnap = await db.ref('participants').get();
+  if (Object.keys(pSnap.val() || {}).length < 3)
+    return show(msg, 'Нужно минимум 3 участника');
+  if (!confirm('Провести жеребьёвку? После этого регистрация закроется, отменить будет нельзя.')) return;
+
+  // Атомарно фиксируем, что жеребьёвка прошла. Второй раз не пройдёт.
+  const tx = await db.ref('meta/drawn').transaction(cur => cur ? undefined : true);
+  if (!tx.committed) return show(msg, 'Жеребьёвка уже проведена');
+
+  try {
+    const ids = Object.keys((await db.ref('participants').get()).val() || {});
+    const receivers = derange(ids);
+    const updates = {};
+    ids.forEach((giver, i) => updates[giver] = receivers[i]);
+    await db.ref('assignments').update(updates);
+    show(msg, 'Жеребьёвка готова! Узнай свой получатель 🎁', true);
+  } catch (e) {
+    show(msg, 'Ошибка при записи: ' + e.message);
+  }
+};
+
+// ====== Узнать получателя ======
+$('revealBtn').onclick = async () => {
+  const msg = $('revealMsg');
+  const name = $('rName').value.trim();
+  const pin = $('rPin').value.trim();
+  if (!name || !/^\d{4}$/.test(pin)) return show(msg, 'Введи имя и 4-значный код');
+
+  try {
+    const id = toId(name);
+    const pSnap = await db.ref('participants/' + id).get();
+    if (!pSnap.exists() || pSnap.val().pinHash !== await sha256(id + '|' + pin))
+      return show(msg, 'Неверное имя или код');
+    if (!drawn) return show(msg, 'Жеребьёвка ещё не проведена, жди 🎄');
+
+    const aSnap = await db.ref('assignments/' + id).get();
+    if (!aSnap.exists()) return show(msg, 'Для тебя нет получателя, напиши организатору');
+
+    const rSnap = await db.ref('participants/' + aSnap.val()).get();
+    const r = rSnap.val();
+    if (!r) return show(msg, 'Получатель не найден, напиши организатору');
+
+    $('result').innerHTML = `
+      <div class="gift">🎁 Ты даришь: ${esc(r.name)}</div>
+      <div class="wishes">
+        <p><b>✨ Пожелания:</b> ${esc(r.wish || 'не указаны, удиви! 😉')}</p>
+        <p><b>🚫 Категорически НЕ дарить:</b> ${esc(r.avoid || 'ничего нет 👍')}</p>
+      </div>
+      <div class="budget">💰 Бюджет: строго до 1500 грн</div>`;
+    $('result').classList.remove('hidden');
+    msg.textContent = '';
+    localStorage.setItem('santa_name', name);
+  } catch (e) {
+    show(msg, 'Ошибка: ' + e.message);
+  }
+};
+
+// ====== Подстановка имени из прошлого визита ======
+const savedName = localStorage.getItem('santa_name') || '';
+$('name').value = savedName;
+$('rName').value = savedName;
+
+// ====== Снежинки ======
+for (let i = 0; i < 50; i++) {
+  const f = document.createElement('div');
+  f.className = 'flake';
+  f.textContent = '❄';
+  f.style.left = Math.random() * 100 + 'vw';
+  f.style.fontSize = (8 + Math.random() * 16) + 'px';
+  f.style.animationDuration = (6 + Math.random() * 10) + 's';
+  f.style.animationDelay = -Math.random() * 15 + 's';
+  $('snow').appendChild(f);
+}
+</script>
+</body>
+</html>
