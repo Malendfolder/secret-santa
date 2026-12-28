@@ -402,16 +402,15 @@ $('joinBtn').onclick = async () => {
 // ====== Сохранить пожелания ======
 $('saveBtn').onclick = async () => {
   const msg = $('profMsg');
+  clearMsg(msg);
   if (!me) return;
-  if (drawn) return show(msg, 'Жеребьёвка уже прошла, менять нельзя');
+  if (drawn && revealOpen) return show(msg, 'Подарки уже открыты, менять нельзя');
+
   try {
     const old = participants[me.id] || {};
-    await db.ref('participants/' + me.id).set({
-      name: me.name,
-      pinHash: me.pinHash,
+    await db.ref('participants/' + me.id).update({
       wish: $('pWish').value.trim(),
-      avoid: $('pAvoid').value.trim(),
-      joinedAt: old.joinedAt || Date.now()
+      avoid: $('pAvoid').value.trim()
     });
     show(msg, 'Сохранено ✨', true);
   } catch (e) {
