@@ -313,7 +313,8 @@ function renderAll() {
   $('profileCard').classList.toggle('hidden', !me);
   $('hiName').textContent = me ? me.name : '';
 
-  $('joinBtn').disabled = drawn;
+  $('joinBtn').disabled = false;
+  $('joinBtn').textContent = drawn ? 'Войти в профиль 🎅' : 'Присоединиться 🎅';
   $('saveBtn').disabled = drawn;
 
   const canReveal = drawn && revealOpen;
@@ -353,31 +354,45 @@ $('joinBtn').onclick = async () => {
   const pin = $('pin').value.trim();
   if (name.length < 2) return show(msg, 'Введи имя (минимум 2 символа)');
   if (!/^\d{4}$/.test(pin)) return show(msg, 'Код — ровно 4 цифры');
-  if (drawn) return show(msg, 'Жеребьёвка уже прошла 🎁');
 
   try {
     const id = toId(name);
     const pinHash = await sha256(id + '|' + pin);
     const ref = db.ref('participants/' + id);
     const snap = await ref.get();
-
-    if (snap.exists() && snap.val().pinHash !== pinHash)
-      return show(msg, 'Это имя уже занято с другим кодом. Если это ты, введи свой код');
-
     const old = snap.exists() ? snap.val() : null;
+
+    if (old) {
+      // Вход существующего участника: только проверка кода, без записи в базу
+      if (old.pinHash !== pinHash)
+        return show(msg, 'Это имя занято с другим кодом. Введи свой код');
+
+      me = { id, name: old.name, pinHash };
+      localStorage.setItem('santa_me', JSON.stringify(me));
+      profileFilled = false;
+      fillProfile();
+      show(msg, drawn
+        ? 'Ты вошёл. Жеребьёвка уже прошла, пожелания не меняются'
+        : 'Ты вошёл. Пожелания можно поменять ниже в профиле', true);
+      renderAll();
+      return;
+    }
+
+    // Новых регистрируем только до жеребьёвки
+    if (drawn) return show(msg, 'Жеребьёвка уже прошла, новых участников не принимаем 🎁');
+
     await ref.set({
       name,
       pinHash,
       wish: $('wish').value.trim(),
       avoid: $('avoid').value.trim(),
-      joinedAt: old ? old.joinedAt : Date.now()
+      joinedAt: Date.now()
     });
-
     me = { id, name, pinHash };
     localStorage.setItem('santa_me', JSON.stringify(me));
     profileFilled = false;
     fillProfile();
-    show(msg, old ? 'Ты вошёл, пожелания обновлены 🎄' : 'Готово! Ты в игре 🎄', true);
+    show(msg, 'Готово! Ты в игре 🎄', true);
     renderAll();
   } catch (e) {
     show(msg, 'Ошибка: ' + e.message);
