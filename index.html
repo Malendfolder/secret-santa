@@ -89,6 +89,13 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
 .controls #duckBtn{flex:1}
 .controls #jumpBtn{flex:1}
 @media (pointer:coarse){.controls{display:flex}}
+.skins{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.skinbtn{margin:0;width:auto;padding:8px 12px;font-size:.9rem;background:rgba(255,255,255,.1);color:var(--text);
+  box-shadow:none;border:1px solid rgba(255,255,255,.25)}
+.skinbtn.on{background:linear-gradient(135deg,var(--gold),#ffb347);color:#1a0b0b;border-color:transparent}
+.rotate{display:none;position:absolute;inset:0;z-index:2;align-items:center;justify-content:center;text-align:center;
+  padding:20px;background:rgba(5,12,26,.92);border-radius:16px;font-weight:800;font-size:1.1rem;color:var(--gold)}
+@media (orientation:portrait) and (pointer:coarse){.rotate{display:flex}}
 </style>
 </head>
 <body>
@@ -153,17 +160,19 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     <p class="hint" id="drawHint"></p>
   </section>
 
-  <section class="card">
+    <section class="card">
     <h2>🛷 Санта-раннер</h2>
+    <div class="skins" id="skins"></div>
     <div id="gameBox">
       <canvas id="game" width="800" height="400"></canvas>
+      <div class="rotate">📱 Поверни телефон горизонтально, так играть удобнее</div>
     </div>
     <div class="controls" id="controls">
       <button id="duckBtn" class="ghost">⬇ Присесть</button>
       <button id="jumpBtn">⬆ Прыжок</button>
     </div>
     <div class="gamebar">
-      <p class="hint" style="margin:0">Прыжок: пробел / стрелка вверх / тап. Присесть: стрелка вниз (удерживай). Перепрыгивай ёлки и подарки, пригибайся под сосульками и ветками.</p>
+      <p class="hint" style="margin:0">Прыжок: пробел / стрелка вверх / тап. Присесть: стрелка вниз (удерживай). Скорость растёт постепенно.</p>
       <button id="fsBtn" class="ghost">⛶ На весь экран</button>
     </div>
   </section>
@@ -587,44 +596,72 @@ $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
   }
 })();
 
-// ====== Полный экран ======
-$('fsBtn').onclick = () => {
-  const el = $('gameBox');
-  if (document.fullscreenElement) {
-    document.exitFullscreen();
-  } else if (el.requestFullscreen) {
-    el.requestFullscreen().catch(() => alert('Полный экран не поддерживается этим браузером'));
-  } else {
-    alert('Полный экран не поддерживается этим браузером');
+// ====== Полный экран и поворот ======
+$('fsBtn').onclick = async () => {
+  try {
+    if (document.fullscreenElement) return document.exitFullscreen();
+    await $('gameBox').requestFullscreen();
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch (e) {
+    alert('Полный экран не поддерживается этим браузером. Просто поверни телефон горизонтально.');
   }
 };
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && screen.orientation && screen.orientation.unlock) {
+    try { screen.orientation.unlock(); } catch (e) {}
+  }
+});
+
+// ====== Выбор головы Санты ======
+const SKINS = [
+  { id: 'classic', label: '🎅 Классика' },
+  { id: 'elf', label: '🧝 Эльф' },
+  { id: 'shades', label: '😎 Крутой' },
+  { id: 'crown', label: '👑 Король' },
+  { id: 'cat', label: '🐱 Кошкосанта' }
+];
+let skin = localStorage.getItem('santa_skin') || 'classic';
+function renderSkins() {
+  $('skins').innerHTML = SKINS.map(s =>
+    `<button type="button" class="skinbtn ${s.id === skin ? 'on' : ''}" data-skin="${s.id}">${s.label}</button>`
+  ).join('');
+}
+$('skins').addEventListener('click', e => {
+  const b = e.target.closest('[data-skin]');
+  if (!b) return;
+  skin = b.dataset.skin;
+  localStorage.setItem('santa_skin', skin);
+  renderSkins();
+  if (document.activeElement) document.activeElement.blur();
+});
+renderSkins();
 
 // ====== Санта-раннер ======
 (function game() {
   const cv = $('game');
   const ctx = cv.getContext('2d');
-  const W = 800, H = 400, GROUND = 330, SX = 110;
-  const S = 1.5;
-  const STAND_H = 102;
-  const DUCK_H = 72;
-  const HANG_BOTTOM = GROUND - 86;
+  const TAU = Math.PI * 2;
+  const W = 800, H = 400, GROUND = 330, SX = 110, S = 1.5;
+  const STAND_H = 102, DUCK_H = 72, HANG_BOTTOM = GROUND - 86;
+  const TYPES = ['tree', 'gift', 'icicle', 'branch'];
 
   let g;
   let duck = false;
 
   function fresh() {
     return {
-      st: 'idle',
-      y: 0, vy: 0,
-      obs: [],
-      dist: 0, speed: 6,
-      spawnT: 60, tick: 0,
-      stars: Array.from({ length: 60 }, () => ({
-        x: Math.random() * W, y: Math.random() * 220,
-        r: Math.random() * 1.4 + .4, s: Math.random() * .3 + .05
+      st: 'idle', y: 0, vy: 0, obs: [],
+      dist: 0, speed: 5, lvl: 1, banner: 0,
+      spawnT: 80, tick: 0,
+      stars: Array.from({ length: 50 }, () => ({
+        x: Math.random() * W, y: Math.random() * 200,
+        r: Math.random() * 1.3 + .4, s: Math.random() * .15 + .03
       })),
-      flakes: Array.from({ length: 30 }, () => ({
-        x: Math.random() * W, y: Math.random() * H, r: Math.random() * 2 + 1, v: Math.random() * 1.2 + .5
+      flakes: Array.from({ length: 22 }, () => ({
+        x: Math.random() * W, y: Math.random() * H,
+        r: Math.random() * 1.8 + 1, v: Math.random() * .7 + .3
       }))
     };
   }
@@ -640,9 +677,9 @@ $('fsBtn').onclick = () => {
       return;
     }
     if (g.st === 'over') {
-      const tail = fresh();
-      tail.st = 'play';
-      g = tail;
+      const t = fresh();
+      t.st = 'play';
+      g = t;
       return;
     }
     if (g.st === 'idle') g.st = 'play';
@@ -659,8 +696,6 @@ $('fsBtn').onclick = () => {
       }).catch(e => console.error('Рекорд не сохранён:', e.message));
     }
   }
-
-  const TYPES = ['tree', 'gift', 'icicle', 'branch'];
 
   function spawnObstacle() {
     const t = TYPES[Math.floor(Math.random() * TYPES.length)];
@@ -679,13 +714,18 @@ $('fsBtn').onclick = () => {
       if (g.y <= 0) { g.y = 0; g.vy = 0; }
     }
 
-    g.speed = Math.min(15, 6 + g.dist / 700);
+    // Скорость растёт плавно и останавливается на 11
+    g.speed = Math.min(11, 5 + g.dist / 1500);
     g.dist += g.speed;
+
+    const lvl = 1 + Math.floor(g.dist / 1500);
+    if (lvl > g.lvl) { g.lvl = lvl; g.banner = 120; }
+    if (g.banner > 0) g.banner--;
 
     g.spawnT--;
     if (g.spawnT <= 0) {
       g.obs.push(spawnObstacle());
-      g.spawnT = Math.max(50, 80 + Math.random() * 70 - g.speed * 3);
+      g.spawnT = Math.max(70, 105 + Math.random() * 60 - g.speed * 4);
     }
     g.obs.forEach(o => o.x -= g.speed);
     g.obs = g.obs.filter(o => o.x > -100);
@@ -711,6 +751,7 @@ $('fsBtn').onclick = () => {
     }
   }
 
+  // ---- Рисование ----
   function drawSky() {
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
     sky.addColorStop(0, '#060c24');
@@ -722,21 +763,19 @@ $('fsBtn').onclick = () => {
     g.stars.forEach(st => {
       if (g.st === 'play') st.x -= st.s;
       if (st.x < 0) st.x = W;
-      ctx.globalAlpha = .8;
-      ctx.beginPath();
-      ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = .7;
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, TAU); ctx.fill();
     });
     ctx.globalAlpha = 1;
 
     ctx.fillStyle = '#fff3c4';
-    ctx.beginPath(); ctx.arc(720, 70, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(720, 70, 26, 0, TAU); ctx.fill();
     ctx.fillStyle = '#2b4a94';
-    ctx.beginPath(); ctx.arc(708, 62, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(708, 62, 22, 0, TAU); ctx.fill();
   }
 
   function drawHills() {
-    const off = g.dist * 0.3;
+    const off = g.dist * 0.2;
     ctx.fillStyle = '#17306a';
     ctx.beginPath();
     ctx.moveTo(0, GROUND);
@@ -816,10 +855,84 @@ $('fsBtn').onclick = () => {
       for (let i = 0; i < 5; i++) {
         const px = x + 8 + i * (w - 16) / 4;
         ctx.beginPath();
-        ctx.ellipse(px, hangY + 14, 12, 7, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, hangY + 14, 12, 7, 0, 0, TAU);
         ctx.fill(); ctx.stroke();
       }
       ctx.lineCap = 'butt';
+    }
+  }
+
+  // Голова Санты в зависимости от выбранного образа. (cx, cy) — центр лица в локальных координатах
+  function drawHead(cx, cy, s) {
+    ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
+
+    // Ушки кошки рисуются до лица
+    if (s === 'cat') {
+      ctx.fillStyle = '#3a3a4a';
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy - 6); ctx.lineTo(cx - 9, cy - 21); ctx.lineTo(cx - 1, cy - 9);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + 10, cy - 6); ctx.lineTo(cx + 9, cy - 21); ctx.lineTo(cx + 1, cy - 9);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+
+    // Лицо
+    ctx.fillStyle = '#f5c9a0';
+    ctx.beginPath(); ctx.arc(cx, cy, 10, 0, TAU); ctx.fill(); ctx.stroke();
+
+    // Борода
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(cx, cy + 7, 9, 0, Math.PI); ctx.fill(); ctx.stroke();
+
+    // Глаза
+    if (s === 'shades') {
+      ctx.fillStyle = '#1a0b0b';
+      ctx.fillRect(cx - 9, cy - 4, 18, 6);
+      ctx.fillStyle = '#ffd76a';
+      ctx.fillRect(cx - 1, cy - 3, 2, 2);
+    } else {
+      ctx.fillStyle = '#1a0b0b';
+      ctx.beginPath(); ctx.arc(cx - 4, cy - 2, 1.6, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 4, cy - 2, 1.6, 0, TAU); ctx.fill();
+    }
+
+    // Головные уборы
+    if (s === 'classic' || s === 'shades') {
+      ctx.fillStyle = '#e53e3e';
+      ctx.beginPath();
+      ctx.moveTo(cx - 11, cy - 8); ctx.lineTo(cx + 11, cy - 8); ctx.lineTo(cx + 7, cy - 24);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - 13, cy - 11, 26, 5);
+      ctx.beginPath(); ctx.arc(cx + 7, cy - 24, 4, 0, TAU); ctx.fill();
+    }
+
+    if (s === 'elf') {
+      ctx.fillStyle = '#1fbf6a';
+      ctx.beginPath();
+      ctx.moveTo(cx - 11, cy - 8); ctx.lineTo(cx + 11, cy - 8); ctx.lineTo(cx + 13, cy - 30);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - 13, cy - 11, 26, 5);
+      ctx.fillStyle = '#ffd76a';
+      ctx.beginPath(); ctx.arc(cx + 13, cy - 30, 4.5, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+
+    if (s === 'crown') {
+      ctx.fillStyle = '#ffd76a';
+      ctx.beginPath();
+      ctx.moveTo(cx - 11, cy - 9); ctx.lineTo(cx - 11, cy - 20); ctx.lineTo(cx - 5, cy - 14);
+      ctx.lineTo(cx, cy - 22); ctx.lineTo(cx + 5, cy - 14); ctx.lineTo(cx + 11, cy - 20);
+      ctx.lineTo(cx + 11, cy - 9);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e53e3e';
+      ctx.beginPath(); ctx.arc(cx, cy - 14, 2.2, 0, TAU); ctx.fill();
+    }
+
+    if (s === 'cat') {
+      ctx.fillStyle = '#e53e3e';
+      ctx.beginPath(); ctx.arc(cx + 8, cy - 10, 3.5, 0, TAU); ctx.fill(); ctx.stroke();
     }
   }
 
@@ -831,69 +944,42 @@ $('fsBtn').onclick = () => {
     const k = Math.max(.4, 1 - g.y / 200);
     ctx.fillStyle = 'rgba(10,20,50,.35)';
     ctx.beginPath();
-    ctx.ellipse(SX + 36, GROUND + 4, 30 * k, 5 * k, 0, 0, Math.PI * 2);
+    ctx.ellipse(SX + 36, GROUND + 4, 30 * k, 5 * k, 0, 0, TAU);
     ctx.fill();
 
     ctx.save();
     ctx.translate(SX, GROUND - g.y);
     ctx.scale(S, S);
-    const x = 0, bot = 0;
     ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
 
     if (duckNow) {
       ctx.fillStyle = '#e53e3e';
-      ctx.fillRect(x + 4, bot - 26, 42, 26);
-      ctx.strokeRect(x + 4, bot - 26, 42, 26);
+      ctx.fillRect(4, -26, 42, 26);
+      ctx.strokeRect(4, -26, 42, 26);
       ctx.fillStyle = '#1a0b0b';
-      ctx.fillRect(x + 4, bot - 10, 42, 4);
-      ctx.fillStyle = '#f5c9a0';
-      ctx.beginPath(); ctx.arc(x + 30, bot - 30, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath(); ctx.arc(x + 30, bot - 24, 8, 0, Math.PI); ctx.fill();
-      ctx.fillStyle = '#e53e3e';
-      ctx.beginPath();
-      ctx.moveTo(x + 20, bot - 36); ctx.lineTo(x + 40, bot - 36); ctx.lineTo(x + 38, bot - 48);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillRect(4, -10, 42, 4);
+      drawHead(30, -30, skin);
       ctx.fillStyle = '#1a0b0b';
-      ctx.fillRect(x + 8 + legs, bot - 4, 10, 4);
-      ctx.fillRect(x + 32 - legs, bot - 4, 10, 4);
+      ctx.fillRect(8 + legs, -4, 10, 4);
+      ctx.fillRect(32 - legs, -4, 10, 4);
       ctx.restore();
       return;
     }
 
     ctx.fillStyle = '#1a0b0b';
-    ctx.fillRect(x + 14 + legs, bot - 6, 8, 6);
-    ctx.fillRect(x + 28 - legs, bot - 6, 8, 6);
+    ctx.fillRect(14 + legs, -6, 8, 6);
+    ctx.fillRect(28 - legs, -6, 8, 6);
 
     ctx.fillStyle = '#e53e3e';
-    ctx.fillRect(x + 8, bot - 36, 34, 32);
-    ctx.strokeRect(x + 8, bot - 36, 34, 32);
+    ctx.fillRect(8, -36, 34, 32);
+    ctx.strokeRect(8, -36, 34, 32);
 
     ctx.fillStyle = '#1a0b0b';
-    ctx.fillRect(x + 8, bot - 18, 34, 5);
+    ctx.fillRect(8, -18, 34, 5);
     ctx.fillStyle = '#ffd76a';
-    ctx.fillRect(x + 22, bot - 19, 6, 7);
+    ctx.fillRect(22, -19, 6, 7);
 
-    ctx.fillStyle = '#f5c9a0';
-    ctx.beginPath(); ctx.arc(x + 25, bot - 44, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(x + 25, bot - 37, 9, 0, Math.PI); ctx.fill(); ctx.stroke();
-
-    ctx.fillStyle = '#1a0b0b';
-    ctx.beginPath(); ctx.arc(x + 21, bot - 46, 1.6, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(x + 29, bot - 46, 1.6, 0, Math.PI * 2); ctx.fill();
-
-    ctx.fillStyle = '#e53e3e';
-    ctx.beginPath();
-    ctx.moveTo(x + 14, bot - 52);
-    ctx.lineTo(x + 36, bot - 52);
-    ctx.lineTo(x + 32, bot - 68);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(x + 12, bot - 55, 26, 5);
-    ctx.beginPath(); ctx.arc(x + 32, bot - 68, 4, 0, Math.PI * 2); ctx.fill();
+    drawHead(25, -44, skin);
     ctx.restore();
   }
 
@@ -903,11 +989,14 @@ $('fsBtn').onclick = () => {
     ctx.fillStyle = '#ffd76a';
     ctx.textAlign = 'left';
     ctx.fillText('Счёт: ' + scoreOf(), 16, 34);
+    ctx.font = 'bold 16px Nunito, system-ui, sans-serif';
+    ctx.fillText('Уровень: ' + g.lvl, 16, 60);
     ctx.textAlign = 'right';
+    ctx.font = 'bold 22px Nunito, system-ui, sans-serif';
     ctx.fillText('Рекорд: ' + myBest, W - 16, 34);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 16px Nunito, system-ui, sans-serif';
-    ctx.fillText(me ? 'Игрок: ' + me.name : 'Не в игре', W - 16, 62);
+    ctx.fillText(me ? 'Игрок: ' + me.name : 'Не в игре', W - 16, 60);
     ctx.textAlign = 'left';
   }
 
@@ -939,14 +1028,24 @@ $('fsBtn').onclick = () => {
 
     drawSanta();
 
-    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.fillStyle = 'rgba(255,255,255,.8)';
     g.flakes.forEach(f => {
       if (g.st === 'play') f.y += f.v;
       if (f.y > GROUND) { f.y = -5; f.x = Math.random() * W; }
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, TAU); ctx.fill();
     });
 
     drawHUD();
+
+    if (g.banner > 0 && g.st === 'play') {
+      ctx.globalAlpha = Math.min(1, g.banner / 30);
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 26px Nunito, system-ui, sans-serif';
+      ctx.fillStyle = '#ffd76a';
+      ctx.fillText('Уровень ' + g.lvl + ' 🔥', W / 2, 100);
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'left';
+    }
 
     if (!me) {
       drawOverlay([
@@ -956,7 +1055,7 @@ $('fsBtn').onclick = () => {
     } else if (g.st === 'idle') {
       drawOverlay([
         ['Нажми пробел или тапни, чтобы начать', 24, '#ffd76a', -14],
-        ['Прыгай через ёлки и подарки, пригибайся под сосульками', 18, '#ffffff', 18]
+        ['Скорость растёт постепенно, не спеши', 18, '#ffffff', 18]
       ]);
     } else if (g.st === 'over') {
       const sc = scoreOf();
@@ -999,12 +1098,10 @@ $('fsBtn').onclick = () => {
 
   const jumpBtn = $('jumpBtn'), duckBtn = $('duckBtn');
   jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
-  const duckOn = e => { e.preventDefault(); duck = true; };
-  const duckOff = e => { e.preventDefault(); duck = false; };
-  duckBtn.addEventListener('pointerdown', duckOn);
-  duckBtn.addEventListener('pointerup', duckOff);
-  duckBtn.addEventListener('pointerleave', duckOff);
-  duckBtn.addEventListener('pointercancel', duckOff);
+  duckBtn.addEventListener('pointerdown', e => { e.preventDefault(); duck = true; });
+  duckBtn.addEventListener('pointerup', () => { duck = false; });
+  duckBtn.addEventListener('pointerleave', () => { duck = false; });
+  duckBtn.addEventListener('pointercancel', () => { duck = false; });
   $('controls').classList.add('show');
 })();
 </script>
