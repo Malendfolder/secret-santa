@@ -315,7 +315,7 @@ function renderAll() {
 
   $('joinBtn').disabled = false;
   $('joinBtn').textContent = drawn ? 'Войти в профиль 🎅' : 'Присоединиться 🎅';
-  $('saveBtn').disabled = drawn;
+  $('saveBtn').disabled = drawn && revealOpen;
 
   const canReveal = drawn && revealOpen;
   $('revealBtn').disabled = !canReveal;
