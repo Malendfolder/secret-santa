@@ -89,13 +89,14 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
 .controls #duckBtn{flex:1}
 .controls #jumpBtn{flex:1}
 @media (pointer:coarse){.controls{display:flex}}
+.rotate{display:none;position:absolute;inset:0;z-index:2;align-items:center;justify-content:center;text-align:center;
+  padding:20px;background:rgba(5,12,26,.92);border-radius:16px;font-weight:800;font-size:1.1rem;color:var(--gold)}
+@media (orientation:portrait) and (pointer:coarse){.rotate{display:flex}}
+
 .skins{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .skinbtn{margin:0;width:auto;padding:8px 12px;font-size:.9rem;background:rgba(255,255,255,.1);color:var(--text);
   box-shadow:none;border:1px solid rgba(255,255,255,.25)}
 .skinbtn.on{background:linear-gradient(135deg,var(--gold),#ffb347);color:#1a0b0b;border-color:transparent}
-.rotate{display:none;position:absolute;inset:0;z-index:2;align-items:center;justify-content:center;text-align:center;
-  padding:20px;background:rgba(5,12,26,.92);border-radius:16px;font-weight:800;font-size:1.1rem;color:var(--gold)}
-@media (orientation:portrait) and (pointer:coarse){.rotate{display:flex}}
 </style>
 </head>
 <body>
@@ -160,7 +161,7 @@ button.ghost{background:transparent;color:var(--text);border:1px solid rgba(255,
     <p class="hint" id="drawHint"></p>
   </section>
 
-    <section class="card">
+  <section class="card">
     <h2>🛷 Санта-раннер</h2>
     <div class="skins" id="skins"></div>
     <div id="gameBox">
@@ -322,11 +323,9 @@ function renderAll() {
   $('profileCard').classList.toggle('hidden', !me);
   $('hiName').textContent = me ? me.name : '';
 
-  // Вход открыт всегда, регистрация новых закрывается жеребьёвкой (проверка в обработчике)
   $('joinBtn').disabled = false;
   $('joinBtn').textContent = drawn ? 'Войти в профиль 🎅' : 'Присоединиться 🎅';
 
-  // Пожелания можно менять до открытия подарков
   $('saveBtn').disabled = drawn && revealOpen;
 
   const canReveal = drawn && revealOpen;
@@ -374,7 +373,6 @@ $('joinBtn').onclick = async () => {
     const old = snap.exists() ? snap.val() : null;
 
     if (old) {
-      // Вход существующего участника: только проверка кода, без записи в базу
       if (old.pinHash !== pinHash)
         return show(msg, 'Это имя занято с другим кодом. Введи свой код');
 
@@ -389,7 +387,6 @@ $('joinBtn').onclick = async () => {
       return;
     }
 
-    // Новых регистрируем только до жеребьёвки
     if (drawn) return show(msg, 'Жеребьёвка уже прошла, новых участников не принимаем 🎁');
 
     await ref.set({
@@ -418,7 +415,6 @@ $('saveBtn').onclick = async () => {
   if (drawn && revealOpen) return show(msg, 'Подарки уже открыты, менять нельзя');
 
   try {
-    const old = participants[me.id] || {};
     await db.ref('participants/' + me.id).update({
       wish: $('pWish').value.trim(),
       avoid: $('pAvoid').value.trim()
@@ -582,7 +578,7 @@ tickCountdown();
 
 $('name').value = me ? me.name : (localStorage.getItem('santa_name') || '');
 
-// ====== Снежинки ======
+// ====== Снежинки на фоне ======
 (function snow() {
   for (let i = 0; i < 50; i++) {
     const f = document.createElement('div');
@@ -614,15 +610,20 @@ document.addEventListener('fullscreenchange', () => {
   }
 });
 
-// ====== Выбор головы Санты ======
+// ====== Маски Санты ======
 const SKINS = [
   { id: 'classic', label: '🎅 Классика' },
-  { id: 'elf', label: '🧝 Эльф' },
-  { id: 'shades', label: '😎 Крутой' },
-  { id: 'crown', label: '👑 Король' },
-  { id: 'cat', label: '🐱 Кошкосанта' }
+  { id: 'elf',     label: '🧝 Эльф' },
+  { id: 'shades',  label: '😎 Крутой' },
+  { id: 'crown',   label: '👑 Король' },
+  { id: 'cat',     label: '🐱 Кошкосанта' },
+  { id: 'meh',     label: '😑 Ну такое' },
+  { id: 'bot',     label: '🤖 Пиксель-бот' },
+  { id: 'cap',     label: '🧢 Пацанский' }
 ];
 let skin = localStorage.getItem('santa_skin') || 'classic';
+if (!SKINS.some(s => s.id === skin)) skin = 'classic';
+
 function renderSkins() {
   $('skins').innerHTML = SKINS.map(s =>
     `<button type="button" class="skinbtn ${s.id === skin ? 'on' : ''}" data-skin="${s.id}">${s.label}</button>`
@@ -643,8 +644,8 @@ renderSkins();
   const cv = $('game');
   const ctx = cv.getContext('2d');
   const TAU = Math.PI * 2;
-  const W = 800, H = 400, GROUND = 330, SX = 110, S = 1.5;
-  const STAND_H = 102, DUCK_H = 72, HANG_BOTTOM = GROUND - 86;
+  const W = 800, H = 400, GROUND = 330, SX = 110, S = 1.2;
+  const STAND_H = 102 * S / 1.5, DUCK_H = 72 * S / 1.5, HANG_BOTTOM = GROUND - 86;
   const TYPES = ['tree', 'gift', 'icicle', 'branch'];
 
   let g;
@@ -714,7 +715,6 @@ renderSkins();
       if (g.y <= 0) { g.y = 0; g.vy = 0; }
     }
 
-    // Скорость растёт плавно и останавливается на 11
     g.speed = Math.min(11, 5 + g.dist / 1500);
     g.dist += g.speed;
 
@@ -731,7 +731,7 @@ renderSkins();
     g.obs = g.obs.filter(o => o.x > -100);
 
     const h = isDucking() ? DUCK_H : STAND_H;
-    const bx1 = SX + 10, bx2 = SX + 58;
+    const bx1 = SX + 8, bx2 = SX + 50;
     const bBot = GROUND - g.y, bTop = bBot - h;
 
     for (const o of g.obs) {
@@ -751,7 +751,7 @@ renderSkins();
     }
   }
 
-  // ---- Рисование ----
+  // ---- Рисование фона ----
   function drawSky() {
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
     sky.addColorStop(0, '#060c24');
@@ -798,6 +798,7 @@ renderSkins();
     for (let x = -off; x < W; x += 60) ctx.fillRect(x, GROUND + 18, 26, 4);
   }
 
+  // ---- Препятствия ----
   function drawTree(o) {
     const x = o.x, w = o.w, h = o.h;
     ctx.fillStyle = '#7a4a22';
@@ -862,127 +863,180 @@ renderSkins();
     }
   }
 
-  // Голова Санты в зависимости от выбранного образа. (cx, cy) — центр лица в локальных координатах
+  // ---- Голова: маска выбирается через skin ----
+  // (cx, cy) — центр лица, r — радиус лица. Рисуется в локальных координатах Санты.
   function drawHead(cx, cy, s) {
-    ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
+    const r = 9;
+    ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 1.6;
 
-    // Ушки кошки рисуются до лица
     if (s === 'cat') {
       ctx.fillStyle = '#3a3a4a';
+      [[-1, 1]].forEach(() => {});
       ctx.beginPath();
-      ctx.moveTo(cx - 10, cy - 6); ctx.lineTo(cx - 9, cy - 21); ctx.lineTo(cx - 1, cy - 9);
+      ctx.moveTo(cx - 9, cy - 5); ctx.lineTo(cx - 8, cy - 17); ctx.lineTo(cx - 1, cy - 8);
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(cx + 10, cy - 6); ctx.lineTo(cx + 9, cy - 21); ctx.lineTo(cx + 1, cy - 9);
+      ctx.moveTo(cx + 9, cy - 5); ctx.lineTo(cx + 8, cy - 17); ctx.lineTo(cx + 1, cy - 8);
       ctx.closePath(); ctx.fill(); ctx.stroke();
     }
 
-    // Лицо
-    ctx.fillStyle = '#f5c9a0';
-    ctx.beginPath(); ctx.arc(cx, cy, 10, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = s === 'bot' ? '#b8c7d9' : '#f5c9a0';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill(); ctx.stroke();
 
-    // Борода
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(cx, cy + 7, 9, 0, Math.PI); ctx.fill(); ctx.stroke();
+    if (s !== 'bot') {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(cx, cy + 6, 7.5, 0, Math.PI); ctx.fill(); ctx.stroke();
+    }
 
-    // Глаза
+    if (s === 'bot') {
+      ctx.fillStyle = '#2bd1ff';
+      ctx.fillRect(cx - 6, cy - 3, 4, 3);
+      ctx.fillRect(cx + 2, cy - 3, 4, 3);
+      ctx.strokeStyle = '#1a0b0b';
+      ctx.beginPath(); ctx.moveTo(cx - 4, cy + 4); ctx.lineTo(cx + 4, cy + 4); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy - 9); ctx.lineTo(cx, cy - 14); ctx.stroke();
+      ctx.fillStyle = '#ff5c5c';
+      ctx.beginPath(); ctx.arc(cx, cy - 15, 2, 0, TAU); ctx.fill();
+      return;
+    }
+
     if (s === 'shades') {
       ctx.fillStyle = '#1a0b0b';
-      ctx.fillRect(cx - 9, cy - 4, 18, 6);
+      ctx.fillRect(cx - 8, cy - 4, 16, 5);
       ctx.fillStyle = '#ffd76a';
       ctx.fillRect(cx - 1, cy - 3, 2, 2);
+    } else if (s === 'meh') {
+      ctx.fillStyle = '#1a0b0b';
+      ctx.fillRect(cx - 5, cy - 2, 3, 1.5);
+      ctx.fillRect(cx + 2, cy - 2, 3, 1.5);
+      ctx.beginPath(); ctx.moveTo(cx - 3, cy + 3); ctx.lineTo(cx + 3, cy + 3); ctx.stroke();
+    } else if (s === 'cap') {
+      ctx.fillStyle = '#1a0b0b';
+      ctx.beginPath(); ctx.arc(cx - 4, cy - 2, 1.4, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 4, cy - 2, 1.4, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(cx - 2, cy + 3); ctx.lineTo(cx + 3, cy + 3); ctx.stroke();
     } else {
       ctx.fillStyle = '#1a0b0b';
-      ctx.beginPath(); ctx.arc(cx - 4, cy - 2, 1.6, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.arc(cx + 4, cy - 2, 1.6, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx - 3.5, cy - 2, 1.4, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 3.5, cy - 2, 1.4, 0, TAU); ctx.fill();
     }
 
-    // Головные уборы
     if (s === 'classic' || s === 'shades') {
       ctx.fillStyle = '#e53e3e';
       ctx.beginPath();
-      ctx.moveTo(cx - 11, cy - 8); ctx.lineTo(cx + 11, cy - 8); ctx.lineTo(cx + 7, cy - 24);
+      ctx.moveTo(cx - 9, cy - 6); ctx.lineTo(cx + 9, cy - 6); ctx.lineTo(cx + 6, cy - 19);
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(cx - 13, cy - 11, 26, 5);
-      ctx.beginPath(); ctx.arc(cx + 7, cy - 24, 4, 0, TAU); ctx.fill();
+      ctx.fillRect(cx - 10, cy - 9, 20, 4);
+      ctx.beginPath(); ctx.arc(cx + 6, cy - 19, 3, 0, TAU); ctx.fill();
     }
 
     if (s === 'elf') {
       ctx.fillStyle = '#1fbf6a';
       ctx.beginPath();
-      ctx.moveTo(cx - 11, cy - 8); ctx.lineTo(cx + 11, cy - 8); ctx.lineTo(cx + 13, cy - 30);
+      ctx.moveTo(cx - 9, cy - 6); ctx.lineTo(cx + 9, cy - 6); ctx.lineTo(cx + 12, cy - 24);
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(cx - 13, cy - 11, 26, 5);
+      ctx.fillRect(cx - 10, cy - 9, 20, 4);
       ctx.fillStyle = '#ffd76a';
-      ctx.beginPath(); ctx.arc(cx + 13, cy - 30, 4.5, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx + 12, cy - 24, 3.5, 0, TAU); ctx.fill(); ctx.stroke();
     }
 
     if (s === 'crown') {
       ctx.fillStyle = '#ffd76a';
       ctx.beginPath();
-      ctx.moveTo(cx - 11, cy - 9); ctx.lineTo(cx - 11, cy - 20); ctx.lineTo(cx - 5, cy - 14);
-      ctx.lineTo(cx, cy - 22); ctx.lineTo(cx + 5, cy - 14); ctx.lineTo(cx + 11, cy - 20);
-      ctx.lineTo(cx + 11, cy - 9);
+      ctx.moveTo(cx - 9, cy - 7); ctx.lineTo(cx - 9, cy - 16); ctx.lineTo(cx - 4, cy - 11);
+      ctx.lineTo(cx, cy - 18); ctx.lineTo(cx + 4, cy - 11); ctx.lineTo(cx + 9, cy - 16);
+      ctx.lineTo(cx + 9, cy - 7);
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#e53e3e';
-      ctx.beginPath(); ctx.arc(cx, cy - 14, 2.2, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, cy - 11, 1.8, 0, TAU); ctx.fill();
     }
 
     if (s === 'cat') {
       ctx.fillStyle = '#e53e3e';
-      ctx.beginPath(); ctx.arc(cx + 8, cy - 10, 3.5, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx + 7, cy - 8, 3, 0, TAU); ctx.fill(); ctx.stroke();
+    }
+
+    if (s === 'cap') {
+      ctx.fillStyle = '#2d6cdf';
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy - 6); ctx.lineTo(cx + 10, cy - 6);
+      ctx.lineTo(cx + 10, cy - 9); ctx.lineTo(cx - 10, cy - 9);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx + 8, cy - 7); ctx.lineTo(cx + 19, cy - 6); ctx.lineTo(cx + 8, cy - 5);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx - 10, cy - 9, 20, 2);
+    }
+
+    if (s === 'meh' || s === 'classic' || s === 'elf' || s === 'crown') {
+      ctx.fillStyle = 'rgba(229,62,62,.0)';
     }
   }
 
+  // ---- Санта: компактнее, с тенью, обводкой и бликом ----
   function drawSanta() {
     const duckNow = isDucking();
     const onGround = g.y === 0 && g.st === 'play';
-    const legs = onGround && !duckNow ? Math.sin(g.tick * .5) * 3 : 0;
+    const legs = onGround && !duckNow ? Math.sin(g.tick * .5) * 2.5 : 0;
 
     const k = Math.max(.4, 1 - g.y / 200);
     ctx.fillStyle = 'rgba(10,20,50,.35)';
     ctx.beginPath();
-    ctx.ellipse(SX + 36, GROUND + 4, 30 * k, 5 * k, 0, 0, TAU);
+    ctx.ellipse(SX + 30, GROUND + 4, 24 * k, 4 * k, 0, 0, TAU);
     ctx.fill();
 
     ctx.save();
     ctx.translate(SX, GROUND - g.y);
     ctx.scale(S, S);
-    ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 2;
+    ctx.strokeStyle = '#1a0b0b'; ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
 
     if (duckNow) {
-      ctx.fillStyle = '#e53e3e';
-      ctx.fillRect(4, -26, 42, 26);
-      ctx.strokeRect(4, -26, 42, 26);
+      // Кафтан присевшего
+      ctx.fillStyle = '#c9302c';
+      ctx.beginPath(); ctx.roundRect(4, -24, 40, 24, 8); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#1a0b0b';
-      ctx.fillRect(4, -10, 42, 4);
-      drawHead(30, -30, skin);
+      ctx.fillRect(4, -9, 40, 4);
+      ctx.fillStyle = 'rgba(255,255,255,.25)';
+      ctx.beginPath(); ctx.roundRect(8, -22, 8, 10, 4); ctx.fill();
+      drawHead(28, -30, skin);
       ctx.fillStyle = '#1a0b0b';
-      ctx.fillRect(8 + legs, -4, 10, 4);
-      ctx.fillRect(32 - legs, -4, 10, 4);
+      ctx.beginPath(); ctx.roundRect(8 + legs, -4, 10, 4, 2); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(30 - legs, -4, 10, 4, 2); ctx.fill();
       ctx.restore();
       return;
     }
 
+    // Ботинки
     ctx.fillStyle = '#1a0b0b';
-    ctx.fillRect(14 + legs, -6, 8, 6);
-    ctx.fillRect(28 - legs, -6, 8, 6);
+    ctx.beginPath(); ctx.roundRect(13 + legs, -5, 8, 5, 2); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(26 - legs, -5, 8, 5, 2); ctx.fill();
 
-    ctx.fillStyle = '#e53e3e';
-    ctx.fillRect(8, -36, 34, 32);
-    ctx.strokeRect(8, -36, 34, 32);
+    // Кафтан
+    const bodyG = ctx.createLinearGradient(0, -32, 0, 0);
+    bodyG.addColorStop(0, '#ff4d4d');
+    bodyG.addColorStop(1, '#b92424');
+    ctx.fillStyle = bodyG;
+    ctx.beginPath(); ctx.roundRect(8, -32, 32, 28, 9); ctx.fill(); ctx.stroke();
 
+    // Пояс и пряжка
     ctx.fillStyle = '#1a0b0b';
-    ctx.fillRect(8, -18, 34, 5);
+    ctx.fillRect(8, -16, 32, 4);
     ctx.fillStyle = '#ffd76a';
-    ctx.fillRect(22, -19, 6, 7);
+    ctx.fillRect(21, -17, 6, 6);
 
-    drawHead(25, -44, skin);
+    // Блик на кафтане
+    ctx.fillStyle = 'rgba(255,255,255,.22)';
+    ctx.beginPath(); ctx.roundRect(11, -29, 6, 9, 3); ctx.fill();
+
+    drawHead(24, -40, skin);
     ctx.restore();
   }
 
+  // ---- HUD и оверлеи ----
   function drawHUD() {
     ctx.textBaseline = 'alphabetic';
     ctx.font = 'bold 22px Nunito, system-ui, sans-serif';
@@ -1055,7 +1109,7 @@ renderSkins();
     } else if (g.st === 'idle') {
       drawOverlay([
         ['Нажми пробел или тапни, чтобы начать', 24, '#ffd76a', -14],
-        ['Скорость растёт постепенно, не спеши', 18, '#ffffff', 18]
+        ['Выбери маску выше. Скорость растёт постепенно', 18, '#ffffff', 18]
       ]);
     } else if (g.st === 'over') {
       const sc = scoreOf();
